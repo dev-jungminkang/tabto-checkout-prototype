@@ -8,24 +8,26 @@ const addMonths = (d, m) => { const x = new Date(d); const day = x.getDate(); x.
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}.${String(x.getMonth() + 1).padStart(2, '0')}.${String(x.getDate()).padStart(2, '0')}`; };
 
-/* ───────── 상품 (TabTo 사업계획서 v1.3, 2026.11) ─────────
+/* ───────── 상품 (TabTo 사업계획서 v1.3 + 11/27 회의 시트제 변경) ─────────
    2027.1 Team 우선 출시 · Personal은 2028.1 출시. 충전 6개월은 경영관리본부 승인 전 검토안.
-   차감: 공급사 모델 원가 × 1.30 · API 환율 가정 1,500원/USD. */
+   팀: 시트당 공급가 10,000원 · 시트당 매월 10,000C 포함 · 2~30명 셀프 결제 · 31명 이상 엔터프라이즈.
+   차감: 공급사 모델 원가 × 1.2 (마진 배율) · API 환율 가정 1,500원/USD. */
 const PLAN_VER = 'v1.3';
+const PROPOSAL = '상품 변경 제안 (11/27 회의)'; // 사업계획 v1.3 상품 구성에 대한 변경 제안 · 회의에서 승인
+const MARGIN = 1.2;
+const SEAT = { supply: 10000, credits: 10000, min: 2, max: 30, def: 5 };
+const seatPrice = (n) => ({ supply: n * SEAT.supply, vat: n * SEAT.supply / 10, price: n * SEAT.supply * 1.1, credits: n * SEAT.credits });
+const clampSeats = (n) => Math.max(SEAT.min, Math.min(SEAT.max, n));
 const PERSONAL_LAUNCH = '2028년 1월';
 const PLANS = {
   free: { id: 'free', who: 'p', name: 'Free Trial', price: 0, credits: 5000, line: '핵심 제작 경험 체험', feats: ['5,000C 지급 · 14일', '핵심 제작 기능 체험', '별도 충전 불가'], review: '5,000C · 14일은 검토안' },
   basic: { id: 'basic', who: 'p', name: 'Personal Basic', price: 29000, credits: 20000, line: '개인 창작자의 정기 제작', feats: ['매월 20,000C', '남은 크레딧은 다음 결제일에 소멸', '별도 충전 1원/C + VAT'] },
   plus: { id: 'plus', who: 'p', name: 'Personal Plus', price: 79000, credits: 70000, line: '월간 제작량 확대', feats: ['매월 70,000C', '남은 크레딧은 다음 결제일에 소멸', '별도 충전 1원/C + VAT'], hot: true },
-  tpro: { id: 'tpro', who: 't', name: 'Team Pro', supply: 100000, price: 110000, credits: 0, seats: 10, line: '워크플로우 공유 · 팀 협업', feats: ['최대 10명', '공동 워크스페이스 · 제작 자산 공유', '팀 사용량 관리', 'AI 크레딧은 별도 충전'], hot: true },
-  tbiz: { id: 'tbiz', who: 't', name: 'Team Business', supply: 300000, price: 330000, credits: 0, seats: 30, line: '조직 자산 · 예산 · 권한 관리', feats: ['최대 30명', '다중 프로젝트 · 고급 권한', '예산 분석', 'AI 크레딧은 별도 충전'] },
+  team: { id: 'team', who: 't', name: 'Team', line: '팀 워크스페이스 · 공용 크레딧', feats: ['시트당 매월 10,000C 포함 (팀 공용 풀)', '공동 워크스페이스 · 제작 자산 공유', '팀원별 사용량 · 한도 관리', '시트는 언제든 추가 · 감소'], hot: true },
 };
 const PACKS = {
-  t: [
-    { pay: 110000, supply: 100000, credits: 100000, bonus: 0 },
-    { pay: 330000, supply: 300000, credits: 306000, bonus: 2 },
-    { pay: 1100000, supply: 1000000, credits: 1050000, bonus: 5 },
-  ],
+  /* 11/30 변경: 5만 · 10만 · 30만 · 50만 · 100만 원 (공급가). 보너스는 미정 (협의 필요) → 지급 크레딧 = 공급가 */
+  t: [50000, 100000, 300000, 500000, 1000000].map((s) => ({ pay: s * 1.1, supply: s, credits: s, bonus: null })),
   p: [
     { pay: 11000, supply: 10000, credits: 10000, bonus: 0 },
     { pay: 33000, supply: 30000, credits: 30000, bonus: 0 },
@@ -58,7 +60,7 @@ const BANKS = [
 
 /* ───────── 상태 ───────── */
 const DEF = () => ({
-  persona: 't', act: 'a', plan: null, user: null, verified: false, active: false, team: null, sub: null,
+  persona: 't', act: 'a', plan: null, seats: SEAT.def, user: null, verified: false, active: false, team: null, sub: null, members: [],
   grants: [], usage: [], orders: [], used: {}, ent: null,
   charge: { pack: 0, method: 'card', issuer: '국민', easy: 'toss', bank: 'quick' },
 });
@@ -79,7 +81,14 @@ function load() {
 }
 function save() { try { sessionStorage.setItem('tabto-proto', JSON.stringify(S)); } catch (e) { /* 무시 */ } }
 
-const plan = () => PLANS[S.plan] || null;
+/* 팀 플랜은 시트 수로 금액·크레딧을 계산한다. 구독 중이면 구독 시트 수 기준. */
+const curSeats = () => (S.sub && !S.sub.trial && S.sub.seats ? S.sub.seats : S.seats || SEAT.def);
+const nextSeats = () => (S.sub?.pendingSeats ?? curSeats());
+function plan() {
+  const p = PLANS[S.plan];
+  if (!p) return null;
+  return p.id === 'team' ? { ...p, ...seatPrice(curSeats()), seats: curSeats() } : p;
+}
 const isTeam = () => S.persona === 't';
 const isEnt = () => S.persona === 'e';
 const balance = () => S.grants.filter((g) => g.left > 0 && new Date(g.exp) > new Date()).reduce((a, g) => a + g.left, 0);
@@ -99,10 +108,39 @@ function prog(at) {
 const personaSeg = () => `<div class="seg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="persona" data-v="e">엔터프라이즈</button><button class="${S.persona === 'p' ? 'on' : ''}" data-act="persona" data-v="p">개인 · 2028</button></div>`;
 const SIX_MONTH_NOTE = '6개월 (경영관리본부 승인 전 검토안)';
 
+/* 인원 조절 (−/+) — 2~30명, 30명에서 + 막고 엔터프라이즈 안내 */
+const stepper = (n, act, max = SEAT.max) => `<div class="stepper">
+  <button data-act="${act}" data-d="-1" ${n <= SEAT.min ? 'disabled' : ''} aria-label="한 명 줄이기">−</button>
+  <span><b>${n}</b>명${n >= max ? '<i>max</i>' : ''}</span>
+  <button data-act="${act}" data-d="1" ${n >= max ? 'disabled' : ''} aria-label="한 명 늘리기">+</button></div>`;
+const entHint = (n) => (n >= SEAT.max
+  ? `<div class="ent-hint">31명 이상이면 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 견적을 받아요.</div>`
+  : `<div class="tiny dim">${SEAT.min}~${SEAT.max}명 셀프 결제 · 31명 이상은 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a></div>`);
+
+function teamCard() {
+  const n = S.seats || SEAT.def;
+  const q = seatPrice(n);
+  const p = PLANS.team;
+  return `<div class="plan hot">
+    <span class="badge b-o top">2027.1 출시</span>
+    <div><div class="h3">${p.name}</div><div class="small muted">${p.line}</div></div>
+    <div class="price">${won(SEAT.supply)}<small>/시트 · 월 · VAT 별도</small></div>
+    <div class="seat-box">
+      <div class="between"><span class="small muted">팀 인원</span>${stepper(n, 'seats')}</div>
+      <div class="kv"><span>월 결제액</span><span><b>${won(q.price)}</b> <span class="tiny dim">(공급가 ${won(q.supply)} + VAT)</span></span></div>
+      <div class="kv"><span>매월 크레딧</span><span><b>${fmt(q.credits)}C</b> <span class="tiny dim">(1인당 ${fmt(SEAT.credits)}C)</span></span></div>
+    </div>
+    ${entHint(n)}
+    <ul class="feat">${p.feats.map((f) => `<li>${f}</li>`).join('')}</ul>
+    <button class="btn btn-o btn-block" data-act="pick" data-id="team">${n}명으로 시작하기</button>
+  </div>`;
+}
+
 function vPricing() {
   if (isEnt()) return vEntPricing();
   const t = isTeam();
-  const ids = t ? ['tpro', 'tbiz'] : ['free', 'basic', 'plus'];
+  if (t) return vTeamPricing();
+  const ids = ['free', 'basic', 'plus'];
   const cards = ids.map((id) => {
     const p = PLANS[id];
     const blockFree = id === 'free' && S.act === 'b';
@@ -119,7 +157,7 @@ function vPricing() {
     </div>`;
   }).join('');
 
-  const packRows = PACKS.t.map((k) => `<tr><td>${won(k.supply)}</td><td>${won(k.pay)}</td><td class="r">${fmt(k.credits)}C</td><td class="r">${k.bonus ? `<span class="badge b-os">+${k.bonus}%</span>` : '–'}</td></tr>`).join('');
+  const packRows = '';
 
   return `
   <section class="sec wrap">
@@ -148,6 +186,40 @@ function vPricing() {
     <div class="mt24">${memo(t
       ? `팀 구독은 <b>빌링 MID</b>(카드 정기결제, D+4 정산), 충전은 <b>환금성 MID</b>(단건 결제, M+4 정산)로 나뉘어요. 110만 원 패키지는 카드사 9곳 중 3곳(국민·비씨·삼성)에서만 결제돼요.<br>사업계획 ${PLAN_VER}은 조직당 <b>월 충전 Pro 200만 · Business 900만 원</b>을 가정해요. 셀프 충전 상한(110만 원)을 넘으니 충전 매출 대부분은 <b>견적·세금계산서 경로</b>로 들어와요. 손익은 팀 충전 전액에 보너스 5%를 가정했어요.`
       : `사업계획 ${PLAN_VER}: 개인 플랜은 <b>${PERSONAL_LAUNCH} 출시</b>, 2027년 개인 매출 없음. Free Trial 조건과 개인 추가 충전 최소 단위는 미확정이에요.<br>토스 빌링 조건: ① 크레딧 외 기능 제공 ② 미사용 크레딧 이월 불가 ③ 연 단위 결제 금지 → <b>연간 결제 할인은 둘 수 없어요.</b>`)}</div>
+  </section>`;
+}
+
+const cardsOk = (pay) => CARDS.filter((x) => (!x.per || pay <= x.per) && (!x.mon || pay <= x.mon)).length;
+function vTeamPricing() {
+  const quick = BANKS.find((b) => b.k === 'quick');
+  const packRows = PACKS.t.map((k) => `<tr><td>${won(k.supply)}</td><td>${won(k.pay)}</td><td class="r">${fmt(k.credits)}C</td><td class="r">${k.bonus == null ? '<span class="muted small">미정</span>' : k.bonus ? `<span class="badge b-os">+${k.bonus}%</span>` : '–'}</td><td class="r small">${cardsOk(k.pay)} / ${CARDS.length}곳</td><td class="r small">${k.pay <= quick.per ? '가능' : '<span class="muted">불가 · 뱅크페이</span>'}</td></tr>`).join('');
+  const costPerSeat = SEAT.credits / MARGIN;
+  const pgFee = SEAT.supply * 1.1 * 0.034;
+  return `
+  <section class="sec wrap">
+    <div class="eyebrow">PRICING</div>
+    <h1 class="h1">Tab To Create.<br>팀 인원만큼 고르세요.</h1>
+    <p class="lead">시트(1인)당 월 ${won(SEAT.supply)}이고, 시트마다 매월 ${fmt(SEAT.credits)}C가 들어와요. 결제하면 바로 제작을 시작할 수 있어요.</p>
+    <div class="mt24">${personaSeg()}</div>
+    <div class="grid g2 mt32" style="align-items:stretch">
+      ${teamCard()}
+      <div class="panel" style="display:flex;flex-direction:column;gap:12px">
+        <div class="h3">Enterprise</div>
+        <p class="small muted" style="margin:0">31명 이상이거나 전용 모델, 대규모 처리량, 맞춤 계약이 필요한 조직은 상담으로 진행해요. 견적서와 세금계산서, 계좌이체로 결제해요.</p>
+        <ul class="feat" style="margin:4px 0 0"><li>인원 제한 없음</li><li>대량 크레딧 선납 · 보너스 협의</li><li>세금계산서 · 계좌이체</li></ul>
+        <button class="btn btn-g" data-act="go-ent" style="align-self:flex-start;margin-top:auto">엔터프라이즈 문의</button>
+      </div>
+    </div>
+    <div class="panel mt24">
+      <div class="h3">크레딧이 더 필요하면 · 팀 추가 충전</div>
+      <p class="small muted" style="margin:0 0 12px">매월 포함 크레딧을 먼저 쓰고, 모자라면 충전해요. 1C = 1원 (VAT 별도) · 유효기간 ${SIX_MONTH_NOTE} · 팀 구독 중에만 충전 가능</p>
+      <div class="scroll-x"><table class="tbl"><thead><tr><th>구매 공급가</th><th>결제액 (VAT 포함)</th><th class="r">지급 크레딧</th><th class="r">보너스</th><th class="r">카드 결제 가능</th><th class="r">퀵계좌이체</th></tr></thead><tbody>${packRows}
+      <tr><td>100만 원 초과</td><td colspan="5" class="muted">별도 견적 · 세금계산서 계약</td></tr></tbody></table></div>
+      <p class="tiny dim" style="margin:10px 0 0">카드 결제 가능 = 토스 안내 기준 카드사 9곳 중 건당·월 누적 한도 안에 드는 곳 (이번 달 첫 결제 기준). 퀵계좌이체는 1회 30만 원까지라 30만 원 이상은 뱅크페이로 안내해요. 충전 화면에서는 5만~100만 원 사이를 1만 원 단위로 직접 정할 수도 있어요.</p>
+    </div>
+    <div class="mt24">${memo(`<b>11/30 충전 금액 변경</b> — 5만 · 10만 · 30만 · 50만 · 100만 원 (공급가) 5단계. <b>보너스는 미정 (협의 필요)</b>이라 지금은 공급가 = 지급 크레딧으로 표시해요.<br><b>${PROPOSAL} · 승인</b> — 사업계획 ${PLAN_VER}의 팀 상품(Team Pro 10만 · Business 30만, 크레딧 미포함)을 바꾸는 제안이에요. ① 10만/30만 묶음 대신 시트제 (11명이면 11시트) ② 시트당 ${won(SEAT.supply)} ③ 구독에 기본 크레딧 포함 (첫 구독 직후 충전 결제를 없앰).<br>
+      원가: 마진 배율 ${MARGIN}이면 ${fmt(SEAT.credits)}C의 생성 원가는 약 ${won(costPerSeat)} (시트 공급가의 ${Math.round((costPerSeat / SEAT.supply) * 100)}%). PG 수수료 3.4% (${won(pgFee)})까지 빼면 <b>포함 크레딧을 다 쓸 때 시트당 약 ${won(SEAT.supply - costPerSeat - pgFee)}</b>이 남아요. 다 쓰지 않은 크레딧은 다음 결제일에 소멸해요.<br>
+      구독은 <b>빌링 MID</b>(카드 정기결제, D+4 정산), 충전은 <b>환금성 MID</b>(단건 결제, M+4 정산). 시트 추가 때 등록 카드(빌링키)로 일할 금액을 바로 결제할 수 있는지 토스 확인 필요.`)}</div>
   </section>`;
 }
 
@@ -231,16 +303,16 @@ function vTeam() {
   const e = UI.errs;
   return `<div class="stage"><div class="paper">${prog('team')}
     <h2>팀 워크스페이스 만들기</h2>
-    <p class="sub">${p.name}은(는) 최대 ${p.seats}명까지 함께 쓸 수 있어요. 팀원은 결제 후 초대해요.</p>
+    <p class="sub">${p.name} · 시트 ${p.seats}명으로 시작해요. 팀원은 결제 후 초대하고, 시트는 결제 후에도 늘리거나 줄일 수 있어요.</p>
     <div class="field"><label>팀 이름</label><input class="inp" id="f-team" placeholder="예: 스튜디오 모션랩" value="${esc(S.team?.name || '')}"><div class="err">${e.team || ''}</div></div>
     <div class="field"><label>어떤 팀인가요?</label>
       <select class="inp" id="f-kind">
         <option>회사 · 기관</option><option>프리랜서 · 크리에이터 그룹</option><option>교육기관 · 수업</option><option>기타</option>
       </select></div>
-    <div class="kv"><span>최대 인원</span><span>${p.seats}명 (나 포함)</span></div>
-    <div class="kv"><span>팀원 초대</span><span>참여 코드 · 이메일 초대</span></div>
+    <div class="kv"><span>시트</span><span>${p.seats}명 (나 포함) · 다음 단계에서 바꿀 수 있어요</span></div>
+    <div class="kv"><span>팀원 초대</span><span>참여 코드 · 이메일 초대 (시트 수까지)</span></div>
     <button class="btn btn-grad btn-block mt24" data-act="team">팀 만들고 계속</button>
-    <div class="mt16">${memo('<b>지금 코드</b>: 워크스페이스는 최고관리자만 만들 수 있어요. 사용자 직접 생성과 <b>인원 제한(10명/30명)</b>은 새로 개발해야 해요. 참여 코드·팀원별 크레딧 한도는 이미 있어요.')}</div>
+    <div class="mt16">${memo('<b>지금 코드</b>: 워크스페이스는 최고관리자만 만들 수 있어요. 사용자 직접 생성과 <b>시트 수만큼 인원 제한</b>은 새로 개발해야 해요. 참여 코드·팀원별 크레딧 한도는 이미 있어요.')}</div>
   </div></div>`;
 }
 
@@ -257,9 +329,11 @@ function vCheckout() {
     <h2>결제 내용을 확인해 주세요</h2>
     <p class="sub">카드를 등록하면 오늘 첫 결제가 되고, 이후 매월 ${day}일에 자동으로 결제돼요.</p>
     <div class="kv"><span>상품</span><span><b>${p.name}</b>${isTeam() ? ` · ${esc(S.team.name)}` : ''}</span></div>
+    ${isTeam() ? `<div class="kv"><span>시트</span><span class="row" style="gap:12px">${stepper(p.seats, 'seats')}<span class="small">× ${won(SEAT.supply)}</span></span></div>
+    ${p.seats >= SEAT.max ? `<div class="ent-hint light">31명 이상이면 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 견적을 받아요.</div>` : ''}` : ''}
     <div class="kv"><span>결제 주기</span><span>월간 (매월 ${day}일)</span></div>
     ${isTeam() ? `<div class="kv"><span>공급가</span><span>${won(p.supply)}</span></div><div class="kv"><span>부가세</span><span>${won(p.price - p.supply)}</span></div>` : ''}
-    <div class="kv"><span>포함 크레딧</span><span>${p.credits ? `매월 ${fmt(p.credits)}C · 다음 결제일에 소멸` : '없음 · 충전은 별도'}</span></div>
+    <div class="kv"><span>포함 크레딧</span><span>${p.credits ? `<b>매월 ${fmt(p.credits)}C</b>${isTeam() ? ` (1인당 ${fmt(SEAT.credits)}C · 팀 공용)` : ''} · 다음 결제일에 소멸` : '없음 · 충전은 별도'}</span></div>
     <div class="kv"><span>첫 결제일 / 다음 결제일</span><span>${ymd(now)} / ${ymd(addMonths(now, 1))}</span></div>
     <div class="kv"><span>오늘 결제 금액</span><span class="total">${won(p.price)}</span></div>
     <div class="consent mt16">
@@ -271,6 +345,7 @@ function vCheckout() {
       <div class="err">${e.consent || ''}</div>
     </div>
     <button class="btn btn-grad btn-block" data-act="open-billing">카드 등록하고 ${won(p.price)} 결제</button>
+    <p class="renew">결제하면 오늘 ${p.credits ? `${fmt(p.credits)}C가 바로 들어와요. ` : ''}다음 결제일 ${ymd(addMonths(now, 1))}부터 매월 ${won(p.price)}(VAT 포함)이 같은 카드로 자동 결제돼요.${isTeam() ? ' 시트를 바꾸면 다음 결제 금액도 바뀌어요.' : ''} 해지는 워크스페이스 › 크레딧 › 구독 해지 예약에서 언제든 할 수 있어요.</p>
     <div class="mt16">${memo(`토스 심사 캡처 대상(약관·환불 규정). <b>지금 약관은 “카드 자동결제를 제공하지 않음”, “자동 갱신되지 않음”</b>으로 되어 있어서 그대로는 심사 화면과 충돌해요.${isTeam() ? '' : ' 개인은 소비자 거래라 청약철회·자동갱신 고지 문구가 필요해요 (법무 확인).'}`)}</div>
   </div></div>`;
 }
@@ -311,10 +386,11 @@ function completeSub() {
   const p = plan();
   const now = new Date();
   const next = addMonths(now, 1);
-  S.sub = { plan: p.id, start: now, next, last4: UI.last4 || '1234', ctype: UI.ctype || 'p', cancel: false };
+  S.sub = { plan: p.id, start: now, periodStart: now, next, last4: UI.last4 || '1234', ctype: UI.ctype || 'p', cancel: false, seats: p.id === 'team' ? p.seats : null, pendingSeats: null };
   S.active = true;
+  if (p.id === 'team' && !S.members.length) S.members = [{ email: S.user?.email || 'owner@studio.kr', role: '관리자 (나)' }];
   S.grants = S.grants.filter((g) => g.src !== 'trial');
-  if (p.credits) S.grants.push({ id: 'g' + Date.now(), src: 'sub', label: `${p.name} 월 지급`, amount: p.credits, left: p.credits, at: now, exp: next });
+  if (p.credits) S.grants.push({ id: 'g' + Date.now(), src: 'sub', label: p.id === 'team' ? `Team 월 지급 · ${p.seats}시트` : `${p.name} 월 지급`, amount: p.credits, left: p.credits, at: now, exp: next });
   S.orders.unshift({ at: now, kind: '구독', name: p.name, amount: p.price, method: `${UI.ctype === 'c' ? '법인' : '개인'}카드 ****${UI.last4 || '1234'} (빌링)`, mid: '빌링 MID' });
   save();
 }
@@ -325,18 +401,18 @@ function vSubscribed() {
   return `<section class="sec narrow">
     <span class="badge b-g">결제 완료</span>
     <h1 class="h2 mt16">${p.name} 구독이 시작됐어요</h1>
-    <p class="lead">${isTeam() ? '이제 팀원을 초대하고, AI 제작에 쓸 크레딧을 충전하세요.' : '이번 달 크레딧이 들어왔어요. 바로 제작을 시작할 수 있어요.'}</p>
+    <p class="lead">${isTeam() ? `이번 달 크레딧 ${fmt(p.credits)}C가 팀 공용 풀에 들어왔어요. 바로 제작을 시작하고 팀원을 초대하세요.` : '이번 달 크레딧이 들어왔어요. 바로 제작을 시작할 수 있어요.'}</p>
     <div class="panel mt24">
-      <div class="kv"><span>플랜</span><span>${p.name}${isTeam() ? ` · ${esc(S.team?.name || '')}` : ''}</span></div>
+      <div class="kv"><span>플랜</span><span>${p.name}${isTeam() ? ` · ${esc(S.team?.name || '')} · ${p.seats}시트` : ''}</span></div>
       <div class="kv"><span>결제 금액</span><span>${won(p.price)}</span></div>
       <div class="kv"><span>결제 카드</span><span>${S.sub.ctype === 'c' ? '법인' : '개인'}카드 ****${esc(S.sub.last4)}</span></div>
-      <div class="kv"><span>다음 결제일</span><span>${ymd(S.sub.next)}</span></div>
-      <div class="kv"><span>지급 크레딧</span><span>${p.credits ? `${fmt(p.credits)}C · ${ymd(S.sub.next)}에 소멸` : '없음 (충전 필요)'}</span></div>
+      <div class="kv"><span>다음 결제일</span><span>${ymd(S.sub.next)} · ${won(p.price)}</span></div>
+      <div class="kv"><span>지급 크레딧</span><span>${p.credits ? `<b>${fmt(p.credits)}C</b> · ${ymd(S.sub.next)}에 소멸` : '없음 (충전 필요)'}</span></div>
     </div>
     <div class="row mt24" style="flex-wrap:wrap">
-      ${isTeam() ? '<button class="btn btn-o" data-go="charge">크레딧 충전하기</button><button class="btn btn-g" data-go="credits">워크스페이스로</button>' : '<button class="btn btn-o" data-go="credits">제작 시작하기</button><button class="btn btn-g" data-go="charge">추가 충전</button>'}
+      ${isTeam() ? '<button class="btn btn-o" data-go="credits">제작 시작하기</button><button class="btn btn-g" data-go="seats">팀원 초대 · 시트 관리</button>' : '<button class="btn btn-o" data-go="credits">제작 시작하기</button><button class="btn btn-g" data-go="charge">추가 충전</button>'}
     </div>
-    <div class="mt24">${memo('빌링 MID · 신용카드 정기결제 수수료 3.4% · D+4 일 정산. 카드사별 환금성 한도는 적용되지 않아요. <b>지금 코드</b>의 카드 등록 → 빌링키 → 첫 결제 흐름을 거의 그대로 쓸 수 있어요.')}</div>
+    <div class="mt24">${memo(`빌링 MID · 신용카드 정기결제 수수료 3.4% · D+4 일 정산. 카드사별 환금성 한도는 적용되지 않아요. <b>지금 코드</b>의 카드 등록 → 빌링키 → 첫 결제 흐름을 거의 그대로 쓸 수 있어요.${isTeam() ? '<br>v1.3과 달리 <b>구독 직후 충전 결제로 보내지 않아요</b> (11/27 회의: 첫 결제 뒤 결제가 한 번 더 있는 게 큰 이탈 지점). 충전은 크레딧이 모자랄 때만 안내해요.' : ''}`)}</div>
   </section>`;
 }
 
@@ -354,6 +430,70 @@ function payCheck(amount) {
   return { ok, reason, auth, label, key, used, src };
 }
 
+/* 팀 충전 금액: 프리셋 5개 + 직접 정하기(드래그바, 5만~100만 · 1만 원 단위). 보너스 미정 → 1원 = 1C */
+const AMT = { min: 50000, max: 1000000, step: 10000, def: 100000 };
+const QUICK_SUPPLY = Math.floor(BANKS.find((b) => b.k === 'quick').per / 1.1 / AMT.step) * AMT.step; // VAT 포함 30만 원 이하가 되는 가장 큰 공급가
+function chargeItem() {
+  if (isTeam()) {
+    const s = Math.max(AMT.min, Math.min(AMT.max, S.charge.amt || AMT.def));
+    return { supply: s, pay: Math.round(s * 1.1), credits: s, bonus: null };
+  }
+  const packs = PACKS[S.persona];
+  if (S.charge.pack >= packs.length) S.charge.pack = 0;
+  return packs[S.charge.pack];
+}
+const cardsOkNow = (pay) => CARDS.filter((x) => (!x.per || pay <= x.per) && (!x.mon || (S.used['card:' + x.n] || 0) + pay <= x.mon)).length;
+const pct = (v) => ((v - AMT.min) / (AMT.max - AMT.min)) * 100;
+
+function chStatus(chk) {
+  return chk.ok
+    ? `<div class="check-line ok">✓ <span>${chk.label}로 결제할 수 있어요 · 인증: ${esc(chk.auth)}</span></div>`
+    : `<div class="check-line no">✕ <span>${chk.label}로는 결제가 거절될 수 있어요 · ${chk.reason}</span></div>`;
+}
+function chLive(k) {
+  const quickOk = k.pay <= BANKS.find((b) => b.k === 'quick').per;
+  return `<div class="live-grid">
+    <div><span>결제액 (VAT 포함)</span><b>${won(k.pay)}</b></div>
+    <div><span>지급 크레딧</span><b>${fmt(k.credits)}C</b></div>
+    <div><span>카드 결제 가능</span><b>${cardsOkNow(k.pay)} / ${CARDS.length}곳</b></div>
+    <div><span>퀵계좌이체</span><b class="${quickOk ? '' : 'no'}">${quickOk ? '가능' : '불가 · 뱅크페이로'}</b></div>
+  </div>
+  <div class="tiny dim mt8">예상 생성량 · ${costed().map((m) => `${esc(m.n)} (${esc(m.unit)}) 최대 <b>${fmt(Math.floor(k.credits / m.c))}개</b>`).join(' · ')}${MODELS.length > costed().length ? ` · 그 밖의 11월 상위 모델 ${MODELS.length - costed().length}개는 단가 확인 중` : ''}<br>ⓘ 참고용 추정치예요. 실제 차감량은 모델 단가·환율·옵션에 따라 달라질 수 있어요.</div>
+  ${k.supply >= AMT.max ? '<div class="ent-hint mt8">100만 원 넘게 필요하면 <a href="#/enterprise" data-act="go-ent">견적 문의</a>로 세금계산서 결제해요.</div>' : ''}`;
+}
+function chSummary(k, chk) {
+  return `<div class="h3">결제 요약</div>
+    <div class="kv"><span>지급 크레딧</span><span>${fmt(k.credits)}C${k.bonus ? ` (보너스 ${k.bonus}% 포함)` : k.bonus == null && isTeam() ? ' <span class="tiny dim">· 보너스 미정</span>' : ''}</span></div>
+    <div class="kv"><span>공급가</span><span>${won(k.supply)}</span></div>
+    <div class="kv"><span>부가세</span><span>${won(k.pay - k.supply)}</span></div>
+    <div class="kv"><span>유효기간</span><span>${ymd(addMonths(new Date(), 6))}까지</span></div>
+    <div class="kv"><span>결제 수단</span><span>${chk.label}</span></div>
+    <div class="kv"><span>결제 금액</span><span class="total">${won(k.pay)}</span></div>`;
+}
+function chCards(k) {
+  const rows = CARDS.map((x) => {
+    const u = S.used['card:' + x.n] || 0;
+    const ok = (!x.per || k.pay <= x.per) && (!x.mon || u + k.pay <= x.mon);
+    return `<tr><td>${x.n}</td><td>${x.per ? won(x.per) : '–'}</td><td>${x.mon ? won(x.mon) : '–'}${x.note ? ` · ${x.note}` : ''}</td><td class="r">${u ? won(u) : '–'}</td><td class="r">${ok ? '<span class="badge b-g">가능</span>' : '<span class="badge b-r">불가</span>'}</td></tr>`;
+  }).join('');
+  return `<div class="between" style="flex-wrap:wrap"><div class="h3">카드사별 한도 (${won(k.pay)} 기준)</div><span class="badge b-n">${cardsOkNow(k.pay)} / 9곳 가능</span></div>
+    <p class="small muted" style="margin:4px 0 12px">토스페이먼츠 안내 기준 · 실제 승인 여부는 카드사 운영 기준에 따라 달라질 수 있어요. 결제를 반복하면 누적 한도가 반영돼요.</p>
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>카드사</th><th>건당 한도</th><th>월 누적 한도</th><th class="r">이번 달 사용</th><th class="r">결제</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+/* 드래그 중에는 화면 전체를 다시 그리지 않고 값이 바뀌는 곳만 고친다 (그래야 드래그가 끊기지 않음) */
+function updateChargeLive() {
+  const k = chargeItem(), chk = payCheck(k.pay);
+  const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  set('amt-val', won(k.supply));
+  set('amt-live', chLive(k));
+  set('ch-status', chStatus(chk));
+  set('ch-sum', chSummary(k, chk));
+  set('ch-cards', chCards(k));
+  const btn = document.querySelector('[data-act="open-pay"]'); if (btn) btn.textContent = `${won(k.pay)} 결제하기`;
+  document.querySelectorAll('[data-act="amt"]').forEach((b) => b.classList.toggle('on', +b.dataset.v === k.supply));
+  const r = document.getElementById('amt-range'); if (r) r.style.setProperty('--p', pct(k.supply) + '%');
+}
+
 function vCharge() {
   if (!S.user) { setTimeout(() => go('signup')); return ''; }
   const p = plan();
@@ -361,13 +501,28 @@ function vCharge() {
   if (!S.sub) return `<section class="sec narrow"><h1 class="h2">구독 중에만 충전할 수 있어요</h1><p class="lead">${isTeam() ? '팀 플랜을 먼저 구독해 주세요.' : 'Basic 또는 Plus를 먼저 구독해 주세요.'}</p><button class="btn btn-o mt24" data-go="pricing">플랜 보기</button></section>`;
 
   const c = S.charge;
-  const packs = PACKS[S.persona];
-  if (c.pack >= packs.length) c.pack = 0;
-  const k = packs[c.pack];
+  const k = chargeItem();
   const chk = payCheck(k.pay);
 
-  const packOpts = packs.map((x, i) => `<button class="opt ${i === c.pack ? 'on' : ''}" data-act="pack" data-i="${i}">
-      <span><b>${fmt(x.credits)}C</b>${x.bonus ? ` <span class="badge b-os">+${x.bonus}%</span>` : ''}<div class="s">공급가 ${won(x.supply)} + VAT</div></span><span>${won(x.pay)}</span></button>`).join('');
+  let amountBlock;
+  if (isTeam()) {
+    const presets = PACKS.t.map((x) => x.supply);
+    amountBlock = `<div class="chips presets">${presets.map((v) => `<button class="chip ${v === k.supply ? 'on' : ''}" data-act="amt" data-v="${v}">${fmt(v / 10000)}만 원</button>`).join('')}</div>
+      <div class="amt-slider mt16">
+        <div class="between"><span class="small muted">직접 정하기 · 1만 원 단위</span><b id="amt-val" class="amt-val">${won(k.supply)}</b></div>
+        <div class="range-wrap">
+          <div class="marks"><div class="quick-zone" style="left:${pct(QUICK_SUPPLY + AMT.step)}%"><span>여기부터 퀵계좌이체 불가</span></div></div>
+          <input type="range" id="amt-range" min="${AMT.min}" max="${AMT.max}" step="${AMT.step}" value="${k.supply}" style="--p:${pct(k.supply)}%" aria-label="충전 금액">
+          <div class="ticks">${presets.map((v) => `<i style="left:${pct(v)}%"><b></b>${fmt(v / 10000)}만</i>`).join('')}</div>
+        </div>
+        <div id="amt-live" class="mt16">${chLive(k)}</div>
+      </div>`;
+  } else {
+    const packs = PACKS[S.persona];
+    amountBlock = `<div class="opts">${packs.map((x, i) => `<button class="opt ${i === c.pack ? 'on' : ''}" data-act="pack" data-i="${i}">
+      <span><b>${fmt(x.credits)}C</b>${x.bonus ? ` <span class="badge b-os">+${x.bonus}%</span>` : ''}<div class="s">공급가 ${won(x.supply)} + VAT</div></span><span>${won(x.pay)}</span></button>`).join('')}</div>
+      <div class="tiny mt8" style="color:var(--amber)">개인 충전 금액은 예시예요. 최소 금액과 단위는 미정이에요.</div>`;
+  }
 
   const methods = [['card', '신용 · 체크카드', '수수료 3.4% · 카드사별 한도'], ['easy', '간편결제', '토스페이 · 카카오페이 · 네이버페이 · 페이코'], ['bank', '계좌이체', '퀵계좌이체 · 뱅크페이 · 수수료 1.8%']];
   const mOpts = methods.map(([v, n, s]) => `<button class="opt ${c.method === v ? 'on' : ''}" data-act="method" data-v="${v}"><span>${n}<div class="s">${s}</div></span></button>`).join('')
@@ -381,53 +536,31 @@ function vCharge() {
   else sub = `<div class="chips">${BANKS.map((x) => `<button class="chip ${c.bank === x.k ? 'on' : ''}" data-act="bank" data-v="${x.k}">${x.n}</button>`).join('')}</div>
       <div class="tiny dim mt8">${chk.src.lim}</div>`;
 
-  const status = chk.ok
-    ? `<div class="check-line ok">✓ <span>${chk.label}로 결제할 수 있어요 · 인증: ${esc(chk.auth)}</span></div>`
-    : `<div class="check-line no">✕ <span>${chk.label}로는 결제가 거절될 수 있어요 · ${chk.reason}</span></div>`;
-
-  const okCount = CARDS.filter((x) => (!x.per || k.pay <= x.per) && (!x.mon || (S.used['card:' + x.n] || 0) + k.pay <= x.mon)).length;
-  const cardTable = CARDS.map((x) => {
-    const u = S.used['card:' + x.n] || 0;
-    const ok = (!x.per || k.pay <= x.per) && (!x.mon || u + k.pay <= x.mon);
-    return `<tr><td>${x.n}</td><td>${x.per ? won(x.per) : '–'}</td><td>${x.mon ? won(x.mon) : '–'}${x.note ? ` · ${x.note}` : ''}</td><td class="r">${u ? won(u) : '–'}</td><td class="r">${ok ? '<span class="badge b-g">가능</span>' : '<span class="badge b-r">불가</span>'}</td></tr>`;
-  }).join('');
-
   return `<section class="sec wrap">
     <div class="eyebrow">CREDITS</div>
     <h1 class="h2 mt8">${isTeam() ? `${esc(S.team?.name || '팀')} 크레딧 충전` : '크레딧 추가 충전'}</h1>
-    <p class="lead">충전한 크레딧은 6개월 동안 쓸 수 있어요. 현재 잔액 ${fmt(balance())}C</p>
-    <p class="tiny" style="color:var(--amber);margin:4px 0 0">유효기간 6개월은 경영관리본부 승인 전 검토안이에요 (사업계획 ${PLAN_VER} 1-7).</p>
+    <p class="lead">충전한 크레딧은 6개월 동안 쓸 수 있어요. 현재 잔액 ${fmt(balance())}C${isTeam() ? ' · 매월 포함 크레딧이 먼저 차감돼요' : ''}</p>
+    <p class="tiny" style="color:var(--amber);margin:4px 0 0">유효기간 6개월은 경영관리본부 승인 전 검토안이에요 (사업계획 1-7).</p>
     <div class="grid mt32" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));align-items:start">
       <div class="grid" style="gap:28px">
-        <div><div class="small muted" style="margin-bottom:10px">1. 충전 금액</div><div class="opts">${packOpts}</div>
-          ${isTeam() ? '<div class="tiny dim mt8">100만 원을 넘는 충전은 <a href="#/enterprise" data-act="go-ent">견적 문의</a>로 세금계산서 결제해요.</div>' : '<div class="tiny mt8" style="color:var(--amber)">개인 충전 금액은 예시예요. 최소 금액과 단위는 미정이에요.</div>'}</div>
+        <div><div class="small muted" style="margin-bottom:10px">1. 충전 금액</div>${amountBlock}</div>
         <div><div class="small muted" style="margin-bottom:10px">2. 결제 수단</div><div class="opts">${mOpts}</div></div>
-        <div><div class="small muted" style="margin-bottom:10px">3. ${c.method === 'card' ? '카드사' : c.method === 'easy' ? '간편결제' : '이체 방식'}</div>${sub}<div class="mt16">${status}</div></div>
+        <div><div class="small muted" style="margin-bottom:10px">3. ${c.method === 'card' ? '카드사' : c.method === 'easy' ? '간편결제' : '이체 방식'}</div>${sub}<div class="mt16" id="ch-status">${chStatus(chk)}</div></div>
       </div>
       <div class="panel" style="position:sticky;top:84px">
-        <div class="h3">결제 요약</div>
-        <div class="kv"><span>지급 크레딧</span><span>${fmt(k.credits)}C${k.bonus ? ` (보너스 ${k.bonus}% 포함)` : ''}</span></div>
-        <div class="kv"><span>공급가</span><span>${won(k.supply)}</span></div>
-        <div class="kv"><span>부가세</span><span>${won(k.pay - k.supply)}</span></div>
-        <div class="kv"><span>유효기간</span><span>${ymd(addMonths(new Date(), 6))}까지</span></div>
-        <div class="kv"><span>결제 수단</span><span>${chk.label}</span></div>
-        <div class="kv"><span>결제 금액</span><span class="total">${won(k.pay)}</span></div>
+        <div id="ch-sum">${chSummary(k, chk)}</div>
         <label class="row small mt16" style="align-items:flex-start;gap:8px;cursor:pointer"><input type="checkbox" id="ch-agree" style="accent-color:var(--orange);margin-top:4px"> <span class="muted">[필수] 충전 크레딧의 유효기간(6개월)과 <a href="#/refund" target="_blank">환불 정책</a>을 확인했어요</span></label>
         <div class="err" id="ch-err"></div>
         <button class="btn btn-o btn-block mt8" data-act="open-pay">${won(k.pay)} 결제하기</button>
       </div>
     </div>
-    <div class="panel mt32">
-      <div class="between" style="flex-wrap:wrap"><div class="h3">카드사별 한도 (${won(k.pay)} 기준)</div><span class="badge b-n">${okCount} / 9곳 가능</span></div>
-      <p class="small muted" style="margin:4px 0 12px">토스페이먼츠 안내 기준 · 실제 승인 여부는 카드사 운영 기준에 따라 달라질 수 있어요. 결제를 반복하면 누적 한도가 반영돼요.</p>
-      <div class="scroll-x"><table class="tbl"><thead><tr><th>카드사</th><th>건당 한도</th><th>월 누적 한도</th><th class="r">이번 달 사용</th><th class="r">결제</th></tr></thead><tbody>${cardTable}</tbody></table></div>
-    </div>
-    <div class="mt16">${memo(`환금성 MID · 단건 결제 · M+4 월 정산 · 정산 한도 월 5,000만 원. <b>지금 코드</b>는 크레딧 팩을 등록 카드(빌링키)로 결제해요. 토스 조건상 충전은 이 단건 결제창으로 옮겨야 하고, 토스 키도 MID별로 두 벌이 필요해요.<br>사업계획 ${PLAN_VER} 1-7: 6개월은 고객 혜택으로 제안하되 <b>경영관리·회계·법무·PG 검토 전에는 확정 정책으로 외부 공지하지 않아요.</b> 부담이 크면 “기본 3개월 + 기업 계약 6개월” 안을 비교해요.`)}</div>
+    <div class="panel mt32" id="ch-cards">${chCards(k)}</div>
+    <div class="mt16">${memo(`${isTeam() ? '<b>11/30 직접 정하기 추가</b> — 프리셋 5개(5만·10만·30만·50만·100만 원) + 드래그바(5만~100만 원, 1만 원 단위). 보너스 미정이라 1원 = 1C. 금액을 움직이면 결제 가능한 카드 수 · 퀵계좌이체 가능 여부 · 대략 생성량이 바로 바뀌어요. 토스 단건 결제는 금액을 자유롭게 보낼 수 있어서 결제 쪽 제약은 없어요.<br>' : ''}환금성 MID · 단건 결제 · M+4 월 정산 · 정산 한도 월 5,000만 원. <b>지금 코드</b>는 크레딧 팩을 등록 카드(빌링키)로 결제해요. 토스 조건상 충전은 이 단건 결제창으로 옮겨야 하고, 토스 키도 MID별로 두 벌이 필요해요.<br>사업계획 1-7: 6개월은 고객 혜택으로 제안하되 <b>경영관리·회계·법무·PG 검토 전에는 확정 정책으로 외부 공지하지 않아요.</b>`)}</div>
   </section>`;
 }
 
 function mPay() {
-  const k = PACKS[S.persona][S.charge.pack];
+  const k = chargeItem();
   const chk = payCheck(k.pay);
   const st = UI.modal.step;
   let body;
@@ -448,7 +581,7 @@ function mPay() {
 }
 
 function completePay() {
-  const k = PACKS[S.persona][S.charge.pack];
+  const k = chargeItem();
   const chk = payCheck(k.pay);
   const now = new Date();
   S.used[chk.key] = (S.used[chk.key] || 0) + k.pay;
@@ -477,18 +610,40 @@ function vPaid() {
 }
 
 /* ───────── 8. 크레딧 반영과 사용처 ───────── */
-/* 예시 차감량 = 실측 원가(USD) × 1,500원 × 1.30 (사업계획 v1.3 가정)
-   나노바나나 프로 1K $0.15 → 293C · 씨댄스 2.5 720p 5초 $1.155 → 2,252C (탭토 실측, 11/16~24) */
-const TASKS = [
-  { n: '이미지 생성 · 나노바나나 프로 1K · 1장', c: 293 },
-  { n: '영상 생성 · 씨댄스 2.5 720p · 5초', c: 2252 },
-];
+/* 미정: fal·BytePlus·Higgsfield 등 외부 모델 원가를 탭토 크레딧으로 얼마에 차감할지(모델별 차감 크레딧)는 아직 정해지지 않았어요.
+   그래서 에디터에서 생성 전에 정확한 차감량을 보여 줄 수 있는지도 미정 → 화면 안내에서 그 문장은 뺐어요.
+   예상 생성량 — 탭토 11/1~11/30 사용량 상위 모델 (관리자 화면 기준, 많이 쓴 순)
+   1회 차감 = 원가(USD) × 1,500원/USD × 마진 배율 1.2. 원가를 모르는 모델은 usd: null → 화면에 "단가 확인 필요"로 표시.
+   씨댄스 2.5 720p 5초 $1.155는 탭토 실측(11/16~24). 나머지 모델 단가는 관리자 차감 설정값으로 채워야 해요. */
+const MODELS = [
+  { id: 'dreamina-seedance-2-5-260628', n: '씨댄스 2.5', vendor: 'BytePlus · v2v', unit: '720p · 5초', usd: 1.155 },
+  { id: 'higgsfield/genjutsu/object-swap/v1.0', n: 'Genjutsu Object Swap', vendor: 'Higgsfield · v2v', unit: null, usd: null },
+  { id: 'higgsfield/genjutsu/motion-transfer/v1.0', n: 'Genjutsu Motion Transfer', vendor: 'Higgsfield · v2v', unit: null, usd: null },
+  { id: 'alibaba/wan-3.0-prime/reference-to-video', n: 'Wan 3.0 Prime · Reference to Video', vendor: 'fal · v2v', unit: null, usd: null },
+  { id: 'higgsfield/cinema-studio/4.0', n: 'Cinema Studio 4.0', vendor: 'Higgsfield · v2v', unit: null, usd: null },
+  { id: 'bytedance/seedance-2.5/reference-to-video', n: '씨댄스 2.5 · Reference to Video', vendor: 'fal · v2v', unit: null, usd: null },
+  { id: 'kling/v4/video-to-video/edit', n: 'Kling V4 · Video to Video Edit', vendor: 'fal · v2v', unit: null, usd: null },
+].map((m) => ({ ...m, c: m.usd == null ? null : Math.round(m.usd * 1500 * MARGIN) }));
+const costed = () => MODELS.filter((m) => m.c);
+const EST_NOTE = '예상 생성량은 참고용 추정치예요. 실제 차감 크레딧은 모델 단가 변동, 환율, 해상도·길이·입력 영상 길이 같은 옵션에 따라 달라질 수 있어요.';
+
+
+function estimateList(credits, run) {
+  return `<div class="est-list">${MODELS.map((m, i) => `<div class="est-row">
+      <span class="est-rank">${i + 1}</span>
+      <span class="est-name"><b>${esc(m.n)}</b><span class="tiny dim">${esc(m.vendor)}${m.unit ? ` · ${esc(m.unit)} 기준` : ''}</span></span>
+      ${m.c ? `<span class="est-cost tiny dim">1회 ${fmt(m.c)}C</span><span class="est-max">최대 <b>${fmt(Math.floor(credits / m.c))}</b>개</span>`
+        : '<span class="est-cost tiny dim">—</span><span class="est-max"><span class="badge b-a">단가 확인 필요</span></span>'}
+      ${run ? `<button class="btn btn-g btn-sm" data-act="run" data-i="${i}" ${m.c ? '' : 'disabled'}>실행해 보기</button>` : ''}
+    </div>`).join('')}</div>`;
+}
+
 function spend(cost, name) {
   if (balance() < cost) return false;
   let need = cost;
   const live = S.grants.filter((g) => g.left > 0 && new Date(g.exp) > new Date()).sort((a, b) => new Date(a.exp) - new Date(b.exp));
   const from = [];
-  for (const g of live) { if (!need) break; const take = Math.min(g.left, need); g.left -= take; need -= take; from.push(`${g.src === 'topup' ? '충전' : g.src === 'contract' ? '계약' : g.src === 'trial' ? '체험' : '구독'} ${fmt(take)}C`); }
+  for (const g of live) { if (!need) break; const take = Math.min(g.left, need); g.left -= take; need -= take; from.push(`${g.src === 'topup' ? '충전' : g.src === 'contract' ? '계약' : g.src === 'trial' ? '체험' : g.src === 'seat' ? '시트 추가' : '구독'} ${fmt(take)}C`); }
   S.usage.unshift({ at: new Date(), name, cost, from: from.join(' + ') });
   save();
   return true;
@@ -504,7 +659,7 @@ function vCredits() {
   const topLeft = live.filter(prepaid).reduce((a, g) => a + g.left, 0);
   const total = Math.max(1, subLeft + topLeft);
   const grantRows = S.grants.length ? S.grants.slice().sort((a, b) => new Date(a.exp) - new Date(b.exp)).map((g) => `<tr>
-      <td>${g.src === 'topup' ? '<span class="badge b-os">충전</span>' : g.src === 'contract' ? '<span class="badge b-os">계약</span>' : g.src === 'trial' ? '<span class="badge b-a">체험</span>' : '<span class="badge b-g">구독</span>'} ${esc(g.label)}</td>
+      <td>${g.src === 'topup' ? '<span class="badge b-os">충전</span>' : g.src === 'contract' ? '<span class="badge b-os">계약</span>' : g.src === 'trial' ? '<span class="badge b-a">체험</span>' : '<span class="badge b-g">포함</span>'} ${esc(g.label)}</td>
       <td>${ymd(g.at)}</td><td class="r">${fmt(g.left)} / ${fmt(g.amount)}C</td><td class="r">${ymd(g.exp)}</td></tr>`).join('')
     : '<tr><td colspan="4" class="muted">아직 크레딧이 없어요</td></tr>';
   const useRows = S.usage.length ? S.usage.map((u) => `<tr><td>${esc(u.name)}</td><td class="r">−${fmt(u.cost)}C</td><td class="muted small">${esc(u.from)}</td></tr>`).join('') : '<tr><td colspan="3" class="muted">아직 사용 내역이 없어요</td></tr>';
@@ -516,24 +671,28 @@ function vCredits() {
     <div class="grid g3 mt24">
       <div class="panel"><div class="small muted">사용 가능</div><div class="price mt8">${fmt(bal)}<small>C</small></div>
         <div class="meter mt16"><i style="width:${(subLeft / total) * 100}%;background:var(--green)"></i><i style="width:${(topLeft / total) * 100}%;background:var(--orange)"></i></div>
-        <div class="row tiny muted mt8" style="gap:16px"><span>● <span style="color:var(--green)">구독·체험</span> ${fmt(subLeft)}C</span><span>● <span style="color:var(--orange-2)">충전·계약</span> ${fmt(topLeft)}C</span></div></div>
+        <div class="row tiny muted mt8" style="gap:16px"><span>● <span style="color:var(--green)">구독 포함·체험</span> ${fmt(subLeft)}C</span><span>● <span style="color:var(--orange-2)">충전·계약</span> ${fmt(topLeft)}C</span></div></div>
       ${isEnt() ? `<div class="panel"><div class="small muted">계약</div><div class="h3 mt8">Enterprise</div>
         <div class="small muted">${S.ent?.paid ? `선납 계약 · 세금계산서 ${esc(S.ent.taxEmail)}` : '계약 전'}</div></div>
       <div class="panel" style="display:flex;flex-direction:column;gap:8px"><div class="small muted">크레딧이 모자라면</div>
         <button class="btn btn-o" data-act="ent-again">추가 견적 요청</button>
         <div class="tiny dim">추가 구매도 견적 → 세금계산서 → 계좌이체로 진행해요</div></div>` : `
-      <div class="panel"><div class="small muted">플랜</div><div class="h3 mt8">${p ? p.name : '없음'}</div>
-        <div class="small muted">${S.sub ? (S.sub.trial ? `체험 종료 ${ymd(S.sub.next)}` : S.sub.cancel ? `${ymd(S.sub.next)}에 해지 예정` : `다음 결제 ${ymd(S.sub.next)} · ${won(p.price)}`) : '구독 없음'}</div>
-        ${S.sub && !S.sub.trial ? `<button class="btn btn-g btn-sm mt16" data-act="cancel">${S.sub.cancel ? '해지 취소' : '구독 해지 예약'}</button>` : ''}</div>
+      <div class="panel"><div class="small muted">플랜</div><div class="h3 mt8">${p ? p.name : '없음'}${p?.id === 'team' && S.sub ? ` · ${p.seats}시트` : ''}</div>
+        <div class="small muted">${S.sub ? (S.sub.trial ? `체험 종료 ${ymd(S.sub.next)}` : S.sub.cancel ? `${ymd(S.sub.next)}에 해지 예정` : `다음 결제 ${ymd(S.sub.next)} · ${won(p.id === 'team' ? seatPrice(nextSeats()).price : p.price)}${S.sub.pendingSeats ? ` (${S.sub.pendingSeats}시트)` : ''}`) : '구독 없음'}</div>
+        <div class="row mt16" style="flex-wrap:wrap;gap:8px">
+        ${p?.id === 'team' && S.sub ? '<button class="btn btn-g btn-sm" data-go="seats">시트 관리</button>' : ''}
+        ${S.sub && !S.sub.trial ? `<button class="btn btn-g btn-sm" data-act="cancel">${S.sub.cancel ? '해지 취소' : '구독 해지 예약'}</button>` : ''}</div></div>
       <div class="panel" style="display:flex;flex-direction:column;gap:8px"><div class="small muted">크레딧이 모자라면</div>
         <button class="btn btn-o" data-go="charge" ${S.sub?.trial ? 'disabled' : ''}>크레딧 충전</button>
         ${S.sub?.trial ? '<div class="tiny dim">체험 중에는 충전할 수 없어요</div>' : ''}</div>`}
     </div>
 
+    ${lowBalance()}
     <div class="panel mt24">
-      <div class="h3">작업 실행해 보기</div>
-      <p class="small muted" style="margin:4px 0 16px">에디터에서 생성 노드를 실행하면 예상 크레딧이 차감돼요. 만료일이 빠른 크레딧부터 써요.</p>
-      <div class="row" style="flex-wrap:wrap">${TASKS.map((t, i) => `<button class="btn btn-g btn-sm" data-act="run" data-i="${i}">${t.n} · ${fmt(t.c)}C</button>`).join('')}</div>
+      <div class="between" style="flex-wrap:wrap;gap:8px"><div class="h3">예상 생성량</div><span class="tiny dim">지금 잔액 ${fmt(bal)}C 기준 · 탭토 11월 사용량 상위 모델 순</span></div>
+      <p class="small muted" style="margin:4px 0 12px">모델 하나만 쓴다고 했을 때 만들 수 있는 최대 개수예요. 해상도·길이를 높이면 더 많이 차감돼요. 실행하면 만료일이 빠른 크레딧부터 써요.</p>
+      ${estimateList(bal, true)}
+      <div class="est-note">ⓘ ${EST_NOTE}</div>
     </div>
 
     <div class="grid g2 mt24" style="align-items:start">
@@ -541,8 +700,103 @@ function vCredits() {
       <div class="panel"><div class="h3">사용 내역</div><div class="scroll-x"><table class="tbl mt8"><thead><tr><th>작업</th><th class="r">크레딧</th><th>차감된 곳</th></tr></thead><tbody>${useRows}</tbody></table></div></div>
     </div>
     <div class="panel mt24"><div class="h3">결제 내역 · 영수증</div><div class="scroll-x"><table class="tbl mt8"><thead><tr><th>날짜</th><th>내용</th><th>결제 수단</th><th class="r">금액</th></tr></thead><tbody>${orderRows}</tbody></table></div></div>
-    <div class="mt16">${memo(`구독 크레딧은 다음 결제일에 소멸, 충전 크레딧은 6개월 유지. <b>지금 코드</b>는 구독 크레딧도 6개월 유지라 바꿔야 해요. 크레딧 장부·차감·사용 내역은 기존 기능을 쓰고, 차감 단가(원가 × 1.30)는 관리자 설정값으로 맞추면 돼요.<br>예시 차감량은 탭토 실측 원가 × 1,500원/USD × 1.30 (사업계획 ${PLAN_VER} 가정)이에요. <b>지금 운영 설정은 1,500원 × 1.2</b>라서 1.30으로 바꾸려면 설정 변경이 필요해요.`)}</div>
+    <div class="mt16">${memo(`구독(포함) 크레딧은 다음 결제일에 소멸, 충전 크레딧은 6개월 유지. 차감은 <b>만료일이 빠른 크레딧부터</b> → 보통 포함 크레딧이 먼저 쓰여요. <b>지금 코드</b>는 구독 크레딧도 6개월 유지라 바꿔야 해요.<br>예시 차감량은 탭토 실측 원가 × 1,500원/USD × <b>${MARGIN}</b>이에요. 지금 운영 설정(1,500원 × 1.2)과 같아서 설정 변경은 필요 없어요.<br><b>미정</b>: fal 등 외부에서 가져오는 모델의 원가를 탭토 크레딧 몇 C로 차감할지 아직 정하지 않았어요. 정해지기 전에는 생성 전에 정확한 차감량을 안내할 수 없어서, 화면에는 "참고용 추정치"로만 보여 줘요.`)}</div>
   </section>`;
+}
+
+/* 크레딧 부족 안내 — 팀 구독 중 잔액이 한 달 포함량의 20% 아래면 충전을 권한다 */
+function lowBalance() {
+  if (!isTeam() || !S.sub || S.sub.trial) return '';
+  const monthly = curSeats() * SEAT.credits;
+  const bal = balance();
+  if (bal >= monthly * 0.2) return '';
+  const sug = Math.max(AMT.min, Math.min(AMT.max, Math.ceil(monthly / AMT.step) * AMT.step)); // 한 달 포함량만큼
+  return `<div class="panel mt24 warn-panel"><div class="between" style="flex-wrap:wrap;gap:12px">
+    <div><div class="h3">크레딧이 ${Math.round((bal / monthly) * 100)}% 남았어요</div>
+    <div class="small muted">남은 ${fmt(bal)}C · 다음 지급은 ${ymd(S.sub.next)} (${fmt(monthly)}C). 그 전에 모자라면 충전하거나 시트를 늘려요. 추천 금액은 한 달 포함량만큼이에요.</div></div>
+    <div class="row" style="gap:8px"><button class="btn btn-o btn-sm" data-act="charge-suggest" data-v="${sug}">${fmt(sug / 10000)}만 원 충전 (추천)</button><button class="btn btn-g btn-sm" data-go="seats">시트 추가</button></div></div></div>`;
+}
+
+/* ───────── 9. 시트 관리 (팀원 초대 · 시트 추가/감소) ─────────
+   추가: 남은 기간만큼 일할 결제(등록 카드 빌링키) + 크레딧도 일할 지급(다음 결제일 소멸)
+   감소: 다음 결제일부터 적용, 이번 기간 환불 없음 · 현재 팀원 수 아래로는 못 줄임 */
+function seatCalc(target) {
+  const n = curSeats();
+  const ps = new Date(S.sub.periodStart || S.sub.start), nx = new Date(S.sub.next);
+  const now = addDays(ps, UI.elapsed || 0);
+  const total = Math.round((nx - ps) / 864e5);
+  const left = Math.max(0, Math.round((nx - now) / 864e5));
+  const ratio = total ? left / total : 0;
+  const add = Math.max(0, target - n);
+  return { n, add, left, total, now, amount: Math.round((add * SEAT.supply * 1.1 * ratio) / 10) * 10, credits: Math.round((add * SEAT.credits * ratio) / 100) * 100 };
+}
+
+function vSeats() {
+  if (!isTeam() || !S.sub || S.sub.trial) { setTimeout(() => go('pricing')); return ''; }
+  const n = curSeats();
+  const minSeats = Math.max(SEAT.min, S.members.length);
+  const target = Math.max(minSeats, Math.min(SEAT.max, UI.seatTarget ?? n));
+  const c = seatCalc(target);
+  const full = S.members.length >= n;
+  const e = UI.errs;
+
+  let change = '';
+  if (target > n) {
+    change = `<div class="change-box">
+      <div class="kv"><span>오늘 결제</span><span><b>${won(c.amount)}</b> <span class="tiny dim">${c.add}명 × ${won(SEAT.supply * 1.1)} × 남은 ${c.left}일/${c.total}일</span></span></div>
+      <div class="kv"><span>오늘 지급 크레딧</span><span><b>${fmt(c.credits)}C</b> <span class="tiny dim">${c.add}명 × ${fmt(SEAT.credits)}C × ${c.left}/${c.total} · ${ymd(S.sub.next)}에 소멸</span></span></div>
+      <div class="kv"><span>다음 결제일부터</span><span>매월 ${won(seatPrice(target).price)} · ${fmt(seatPrice(target).credits)}C (${target}시트)</span></div>
+      <button class="btn btn-o btn-block mt16" data-act="seat-add">등록 카드 ****${esc(S.sub.last4)}로 ${won(c.amount)} 결제하고 ${c.add}시트 추가</button>
+    </div>`;
+  } else if (target < n) {
+    change = `<div class="change-box">
+      <div class="kv"><span>적용일</span><span>다음 결제일 ${ymd(S.sub.next)}부터</span></div>
+      <div class="kv"><span>다음 결제일부터</span><span>매월 ${won(seatPrice(target).price)} · ${fmt(seatPrice(target).credits)}C (${target}시트)</span></div>
+      <div class="tiny dim">이번 결제 기간은 ${n}시트 그대로 쓰고, 환불은 없어요.</div>
+      <button class="btn btn-g btn-block mt16" data-act="seat-reduce">다음 결제일부터 ${target}시트로 줄이기</button>
+    </div>`;
+  }
+
+  const memberRows = S.members.map((m, i) => `<tr><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td class="r">${i ? `<button class="btn btn-g btn-sm" data-act="member-remove" data-i="${i}">내보내기</button>` : ''}</td></tr>`).join('');
+
+  return `<section class="sec wrap">
+    <div class="eyebrow">${esc(S.team?.name || 'TEAM')} · WORKSPACE</div>
+    <h1 class="h2 mt8">팀원 · 시트 관리</h1>
+    <p class="lead">시트 ${n}개 중 ${S.members.length}명 사용 중 · 매월 ${fmt(n * SEAT.credits)}C · 다음 결제 ${ymd(S.sub.next)} ${won(seatPrice(nextSeats()).price)}</p>
+    ${S.sub.pendingSeats ? `<div class="panel mt16 warn-panel"><div class="between" style="flex-wrap:wrap;gap:8px"><span class="small">다음 결제일 ${ymd(S.sub.next)}부터 <b>${S.sub.pendingSeats}시트</b>로 줄어들어요.</span><button class="btn btn-g btn-sm" data-act="seat-reduce-cancel">감소 취소</button></div></div>` : ''}
+    <div class="grid g2 mt24" style="align-items:start">
+      <div class="panel">
+        <div class="h3">시트 변경</div>
+        <div class="between mt16"><span class="small muted">변경할 시트 수</span>${stepper(target, 'seat-target')}</div>
+        ${target >= SEAT.max ? '<div class="ent-hint mt8">31명 이상이면 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 옮겨요.</div>' : ''}
+        ${minSeats > SEAT.min && target === minSeats ? `<div class="tiny dim mt8">팀원이 ${S.members.length}명이라 ${minSeats}시트 아래로는 줄일 수 없어요. 먼저 팀원을 내보내 주세요.</div>` : ''}
+        ${change || '<div class="tiny dim mt16">+ 를 누르면 오늘 결제할 일할 금액, − 를 누르면 다음 결제일부터의 금액을 보여 줘요.</div>'}
+        <div class="sim-days"><span class="tiny dim">시뮬레이션 · 이번 결제 기간이</span>${[0, 10, 20].map((d) => `<button class="${(UI.elapsed || 0) === d ? 'on' : ''}" data-act="seat-elapsed" data-v="${d}">${d}일 지남</button>`).join('')}</div>
+      </div>
+      <div class="panel">
+        <div class="h3">팀원</div>
+        <div class="scroll-x"><table class="tbl mt8"><thead><tr><th>이메일</th><th>권한</th><th></th></tr></thead><tbody>${memberRows}</tbody></table></div>
+        <div class="row mt16" style="gap:8px"><input class="inp" id="m-email" type="email" placeholder="teammate@company.com" ${full ? 'disabled' : ''} style="flex:1"><button class="btn btn-o btn-sm" data-act="member-invite" ${full ? 'disabled' : ''}>초대</button></div>
+        <div class="err">${e.member || ''}</div>
+        ${full ? `<div class="tiny mt8" style="color:var(--amber)">시트가 모두 찼어요. 더 초대하려면 왼쪽에서 시트를 늘려 주세요.</div>` : `<div class="tiny dim mt8">남은 시트 ${n - S.members.length}개 · 참여 코드로도 초대할 수 있어요</div>`}
+      </div>
+    </div>
+    <div class="mt24">${memo(`<b>시트 추가</b>: 남은 기간만큼 일할 결제하고 크레딧도 같은 비율로 지급해요 (다음 결제일 소멸). 등록 카드(빌링키)로 금액을 바꿔 바로 결제해야 해서 <b>토스 빌링에서 가능한지 확인</b>이 필요해요.<br><b>시트 감소</b>: 다음 결제일부터 적용, 이번 기간 환불 없음. 현재 팀원 수 아래로는 줄일 수 없어요. 두 규칙 모두 약관·환불 정책에 넣어야 해요 (법무 검토).`)}</div>
+  </section>`;
+}
+
+function completeSeatAdd() {
+  const target = Math.max(Math.max(SEAT.min, S.members.length), Math.min(SEAT.max, UI.seatTarget ?? curSeats()));
+  const c = seatCalc(target);
+  if (!c.add) return;
+  const now = new Date();
+  S.sub.seats = target;
+  if (S.sub.pendingSeats && S.sub.pendingSeats <= target) S.sub.pendingSeats = null;
+  if (c.credits) S.grants.push({ id: 'g' + Date.now(), src: 'seat', label: `시트 추가 ${c.add}명 · 일할 ${c.left}/${c.total}일`, amount: c.credits, left: c.credits, at: now, exp: S.sub.next });
+  S.orders.unshift({ at: now, kind: '시트 추가', name: `${c.add}시트 (남은 ${c.left}/${c.total}일)`, amount: c.amount, method: `${S.sub.ctype === 'c' ? '법인' : '개인'}카드 ****${S.sub.last4} (빌링키)`, mid: '빌링 MID' });
+  UI.seatTarget = null;
+  save();
+  toast(`${c.add}시트를 추가했어요 · ${fmt(c.credits)}C 지급`);
 }
 
 /* ───────── 엔터프라이즈 (PG 밖 · 현행 기업용 약관) ───────── */
@@ -587,9 +841,9 @@ function vEntPricing() {
         ${steps.map(([a, b], i) => `<div class="kv"><span>${i + 1}. ${a}</span><span class="small">${b}</span></div>`).join('')}
         <div class="h3 mt24">셀프 충전과 비교</div>
         <div class="scroll-x"><table class="tbl mt8"><thead><tr><th></th><th>팀 셀프 충전</th><th>엔터프라이즈</th></tr></thead><tbody>
-          <tr><td class="muted">금액</td><td>11만 ~ 110만 원</td><td>100만 원 초과</td></tr>
+          <tr><td class="muted">금액</td><td>5.5만 ~ 110만 원 (5단계)</td><td>100만 원 초과</td></tr>
           <tr><td class="muted">결제</td><td>카드 · 간편결제 · 계좌이체 (PG)</td><td>계좌이체 (세금계산서)</td></tr>
-          <tr><td class="muted">보너스</td><td>0 / 2 / 5%</td><td>협의 (현행 계약 10%)</td></tr>
+          <tr><td class="muted">보너스</td><td>미정 (협의 필요)</td><td>협의 (현행 계약 10%)</td></tr>
           <tr><td class="muted">결제 수수료</td><td>3.4% / 1.8%</td><td>없음</td></tr>
           <tr><td class="muted">카드사 한도</td><td>적용</td><td>해당 없음</td></tr>
           <tr><td class="muted">유효기간</td><td>6개월 (검토안)</td><td>6개월 (계약으로 조정 가능)</td></tr>
@@ -612,7 +866,7 @@ function vEnterprise() {
       <div class="field"><label>담당자 이름</label><input class="inp" id="e-name" placeholder="홍길동" value="${esc(e.name || '')}"><div class="err">${er.name || ''}</div></div>
       <div class="field"><label>업무 이메일</label><input class="inp" id="e-email" type="email" placeholder="name@company.com" value="${esc(e.email || '')}"><div class="err">${er.email || ''}</div></div>
       <div class="field"><label>연락처</label><input class="inp" id="e-phone" placeholder="02-000-0000" value="${esc(e.phone || '')}"></div>
-      <div class="field"><label>사용 인원</label><select class="inp" id="e-seats">${['10명 이하', '11~30명', '31~100명', '100명 이상'].map((o) => `<option ${e.seats === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="field"><label>사용 인원</label><select class="inp" id="e-seats">${['31~50명', '51~100명', '100명 이상', '30명 이하 (맞춤 계약 필요)'].map((o) => `<option ${e.seats === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>예상 선납 금액 (공급가)</label>
       <div class="chips" style="margin-top:2px">${ENT_AMOUNTS.map((a, i) => `<button class="chip ${((e.amount ?? 0) === i) ? 'on' : ''}" style="background:${(e.amount ?? 0) === i ? 'var(--orange)' : '#fff'};color:${(e.amount ?? 0) === i ? '#fff' : 'var(--ink)'};border-color:var(--ink-line)" data-act="ent-amount" data-i="${i}">${a.label}</button>`).join('')}</div></div>
@@ -726,7 +980,8 @@ function vTerms() {
     <ul>
       <li>출시 순서 (사업계획 ${PLAN_VER}): 팀 2027년 1월 · 개인 <span class="draft">${PERSONAL_LAUNCH}</span> → 1차 약관은 팀 조항 중심, 개인 조항은 출시 전 추가 가능</li>
       <li>개인 구독: Personal Basic 29,000원 / Plus 79,000원 (VAT 포함), 월 크레딧 20,000C / 70,000C</li>
-      <li>팀 구독: Team Pro 100,000원 / Business 300,000원 (VAT 별도), 최대 10명 / 30명, 크레딧 미포함</li>
+      <li>팀 구독 (11/27 회의 변경): <span class="draft">시트당 월 10,000원 (VAT 별도) · 2~30명 · 시트당 매월 10,000C 포함 (팀 공용, 다음 결제일 소멸) · 31명 이상은 엔터프라이즈 계약</span></li>
+      <li>시트 변경: <span class="draft">추가는 즉시 일할 결제 + 크레딧 일할 지급 / 감소는 다음 결제일부터 적용, 이번 기간 환불 없음</span></li>
       <li>충전: 1C = 1원 (VAT 별도), 유효기간 <span class="draft">6개월 (경영관리본부 승인 전 검토안 · 대안: 기본 3개월 + 기업 계약 6개월)</span>, 팀 구독 중에만 충전 · 개인은 Basic·Plus 구독 중에만 충전</li>
       <li>연 단위 결제 없음 (토스 빌링 조건)</li>
       <li>무료 체험: <span class="draft">5,000C · 14일 검토 중 · 자동 유료 전환 여부 미정</span></li>
@@ -746,6 +1001,7 @@ function vRefund() {
       <li>결제 직후 취소: <span class="draft">결제 후 며칠 이내, 크레딧 사용 전이면 전액 환불할지</span></li>
       <li>중도 해지 환불: <span class="draft">일할 계산할지, 남은 기간은 환불 없이 이용만 할지</span> (현행 기업용: 일할 환불 없음)</li>
       <li>구독 크레딧: 다음 결제일에 소멸 · 해지해도 결제 주기 끝까지 사용</li>
+      <li>팀 시트 감소: <span class="draft">다음 결제일부터 적용 · 이번 기간 차액 환불 없음 (확정 필요)</span> · 시트 추가 일할 결제분의 취소 기준도 정해야 해요</li>
     </ul>
     <h3>충전 크레딧 (환금성)</h3>
     <ul>
@@ -762,7 +1018,7 @@ function vRefund() {
 /* ───────── 라우팅 · 공통 렌더 ───────── */
 const ROUTES = {
   pricing: [vPricing, 1], signup: [vSignup, 2], activate: [vActivate, 3], team: [vTeam, 4], checkout: [vCheckout, 5],
-  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], terms: [vTerms, 0], refund: [vRefund, 0],
+  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], terms: [vTerms, 0], refund: [vRefund, 0],
   enterprise: [vEnterprise, 2], 'ent-quote': [vEntQuote, 3], 'ent-invoice': [vEntInvoice, 4],
 };
 let lastRoute = null;
@@ -785,7 +1041,7 @@ function renderHeader() {
     : `<a href="#/signup" style="text-decoration:none">Sign in</a><button class="btn btn-o btn-sm" data-go="pricing">Start Now</button>`;
 }
 function renderSim() {
-  const names = isEnt() ? ['상품', '도입 문의', '견적 확인', '청구·입금', '크레딧'] : ['상품', '가입', '활성화', '팀', '결제 동의', '카드 등록', '충전', '크레딧'];
+  const names = isEnt() ? ['상품', '도입 문의', '견적 확인', '청구·입금', '크레딧'] : ['상품', '가입', '활성화', '팀', '결제 동의', '카드 등록', '충전', '크레딧', ...(isTeam() ? ['시트'] : [])];
   $('#sim').innerHTML = `<span class="tag">프로토타입 · 실제 결제 없음</span>
     <span class="lab">구매자</span><span class="sg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="sim-persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="sim-persona" data-v="e">엔터프라이즈</button><button class="${S.persona === 'p' ? 'on' : ''}" data-act="sim-persona" data-v="p">개인 · 2028</button></span>
     ${isEnt() ? '' : `<span class="lab">가입 후</span><span class="sg"><button class="${S.act === 'a' ? 'on' : ''}" data-act="sim-act" data-v="a">바로 활성화</button><button class="${S.act === 'b' ? 'on' : ''}" data-act="sim-act" data-v="b">결제 후 활성화</button></span>`}
@@ -805,11 +1061,11 @@ function jump(n) {
     go(['pricing', 'enterprise', 'ent-quote', 'ent-invoice', 'credits'][n - 1]);
     return;
   }
-  const defPlan = isTeam() ? 'tpro' : 'basic';
+  const defPlan = isTeam() ? 'team' : 'basic';
   if (n >= 2 && (!plan() || PLANS[S.plan].who !== S.persona || (n >= 4 && S.plan === 'free'))) S.plan = defPlan;
   if (n >= 3 && !S.user) { S.user = { email: isTeam() ? 'lead@studio.kr' : 'creator@example.com', name: '홍길동' }; }
   if (n >= 3) S.verified = true;
-  if (n >= 5 && isTeam() && !S.team) S.team = { name: '스튜디오 모션랩', kind: '회사 · 기관', seats: PLANS[S.plan].seats };
+  if (n >= 5 && isTeam() && !S.team) S.team = { name: '스튜디오 모션랩', kind: '회사 · 기관' };
   if (n >= 7 && (!S.sub || S.sub.trial)) { UI.last4 = '4321'; completeSub(); }
   save();
   if (n === 1) go('pricing');
@@ -819,6 +1075,7 @@ function jump(n) {
   else if (n === 5) go('checkout');
   else if (n === 6) { if (S.sub && !S.sub.trial) { S.sub = null; S.grants = S.grants.filter((g) => g.src !== 'sub'); save(); } UI.modal = { type: 'billing', step: 1 }; go('checkout'); }
   else if (n === 7) go('charge');
+  else if (n === 9) go('seats');
   else go('credits');
 }
 
@@ -848,8 +1105,25 @@ const ACT = {
     const name = $('#f-team').value.trim();
     if (!name) { UI.errs = { team: '팀 이름을 입력해 주세요' }; render(); return; }
     UI.errs = {};
-    S.team = { name, kind: $('#f-kind').value, seats: plan().seats }; save(); go('checkout');
+    S.team = { name, kind: $('#f-kind').value }; save(); go('checkout');
   },
+  seats(el) { S.seats = clampSeats((S.seats || SEAT.def) + +el.dataset.d); save(); render(); },
+  'seat-target'(el) {
+    const min = Math.max(SEAT.min, S.members.length);
+    UI.seatTarget = Math.max(min, Math.min(SEAT.max, (UI.seatTarget ?? curSeats()) + +el.dataset.d)); render();
+  },
+  'seat-elapsed'(el) { UI.elapsed = +el.dataset.v; render(); },
+  'seat-add'() { completeSeatAdd(); render(); },
+  'seat-reduce'() { S.sub.pendingSeats = UI.seatTarget; UI.seatTarget = null; save(); toast(`다음 결제일부터 ${S.sub.pendingSeats}시트로 줄어들어요`); render(); },
+  'seat-reduce-cancel'() { S.sub.pendingSeats = null; save(); toast('시트 감소를 취소했어요'); render(); },
+  'member-invite'() {
+    const email = $('#m-email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { UI.errs = { member: '이메일 형식을 확인해 주세요' }; render(); return; }
+    if (S.members.some((m) => m.email === email)) { UI.errs = { member: '이미 초대한 이메일이에요' }; render(); return; }
+    if (S.members.length >= curSeats()) { UI.errs = { member: '시트가 모두 찼어요' }; render(); return; }
+    UI.errs = {}; S.members.push({ email, role: '멤버 (초대됨)' }); save(); toast(`${email}에 초대 메일을 보냈어요`); render();
+  },
+  'member-remove'(el) { S.members.splice(+el.dataset.i, 1); save(); render(); },
   'open-billing'() {
     if ([...document.querySelectorAll('.c-req')].some((c) => !c.checked)) { UI.errs = { consent: '필수 항목에 모두 동의해 주세요' }; render(); return; }
     UI.errs = {}; UI.modal = { type: 'billing', step: 1 }; render();
@@ -885,6 +1159,8 @@ const ACT = {
   'bill-done'() { completeSub(); UI.modal = null; go('subscribed'); },
   'close-modal'() { UI.modal = null; UI.errs = {}; render(); },
   pack(el) { S.charge.pack = +el.dataset.i; save(); render(); },
+  amt(el) { S.charge.amt = +el.dataset.v; save(); render(); },
+  'charge-suggest'(el) { S.charge.amt = +el.dataset.v; save(); go('charge'); },
   method(el) { S.charge.method = el.dataset.v; save(); render(); },
   issuer(el) { S.charge.issuer = el.dataset.v; save(); render(); },
   easy(el) { S.charge.easy = el.dataset.v; save(); render(); },
@@ -898,8 +1174,8 @@ const ACT = {
     setTimeout(() => { if (UI.modal?.type === 'pay') { completePay(); UI.modal = null; go('paid'); } }, 1300);
   },
   run(el) {
-    const t = TASKS[+el.dataset.i];
-    if (!spend(t.c, t.n)) { toast(`크레딧이 모자라요 (필요 ${fmt(t.c)}C)`); return; }
+    const t = MODELS[+el.dataset.i]; if (!t?.c) return;
+    if (!spend(t.c, `${t.n}${t.unit ? ' · ' + t.unit : ''}`)) { toast(`크레딧이 모자라요 (필요 ${fmt(t.c)}C)`); return; }
     toast(`${fmt(t.c)}C 차감됐어요`); render();
   },
   'go-ent'(el, e) { e.preventDefault(); if (!isEnt()) resetPurchase('e'); go('pricing'); },
@@ -957,6 +1233,7 @@ document.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'amt-range') { S.charge.amt = +e.target.value; save(); updateChargeLive(); return; }
   if (e.target.classList.contains('cn') && e.target.value.length === 4) { const n = e.target.nextElementSibling; if (n) n.focus(); }
   if (e.target.id === 'exp') { const v = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = v.length > 2 ? v.slice(0, 2) + '/' + v.slice(2) : v; }
 });

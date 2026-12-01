@@ -680,7 +680,7 @@ function vCredits() {
         <button class="btn btn-o" data-act="ent-again">추가 견적 요청</button>
         <div class="tiny dim">추가 구매도 견적 → 세금계산서 → 계좌이체로 진행해요</div></div>` : `
       <div class="panel"><div class="small muted">플랜</div><div class="h3 mt8">${p ? p.name : '없음'}${p?.id === 'team' && S.sub ? ` · ${p.seats}시트` : ''}</div>
-        <div class="small muted">${S.sub ? (S.sub.trial ? `체험 종료 ${ymd(S.sub.next)}` : S.sub.cancel ? `${ymd(S.sub.next)}에 해지 예정` : `다음 결제 ${ymd(S.sub.next)} · ${won(p.id === 'team' ? seatPrice(nextSeats()).price : p.price)}${S.sub.pendingSeats ? ` (${S.sub.pendingSeats}시트)` : ''}`) : '구독 없음'}</div>
+        <div class="small muted">${S.sub ? (S.sub.trial ? `체험 종료 ${ymd(S.sub.next)}` : S.sub.cancel ? `${ymd(S.sub.next)}에 해지 예정` : `다음 결제 ${ymd(S.sub.next)} · ${p.id === 'team' ? `${won(seatPrice(nextSeats()).supply)} (VAT 포함 ${won(seatPrice(nextSeats()).price)})` : won(p.price)}${S.sub.pendingSeats ? ` · ${S.sub.pendingSeats}명` : ''}`) : '구독 없음'}</div>
         <div class="row mt16" style="flex-wrap:wrap;gap:8px">
         ${p?.id === 'team' && S.sub ? '<button class="btn btn-g btn-sm" data-go="seats">시트 관리</button>' : ''}
         ${S.sub && !S.sub.trial ? `<button class="btn btn-g btn-sm" data-act="cancel">${S.sub.cancel ? '해지 취소' : '구독 해지 예약'}</button>` : ''}</div></div>
@@ -730,7 +730,21 @@ function seatCalc(target) {
   const left = Math.max(0, Math.round((nx - now) / 864e5));
   const ratio = total ? left / total : 0;
   const add = Math.max(0, target - n);
-  return { n, add, left, total, now, amount: Math.round((add * SEAT.supply * 1.1 * ratio) / 10) * 10, credits: Math.round((add * SEAT.credits * ratio) / 100) * 100 };
+  const addSupply = Math.round((add * SEAT.supply * ratio) / 10) * 10;
+  const vat = Math.round(addSupply / 10);
+  return { n, add, left, total, now, addSupply, vat, amount: addSupply + vat, credits: Math.round((add * SEAT.credits * ratio) / 100) * 100 };
+}
+/* 금액 표기: 공급가를 크게, VAT 포함 금액을 옆에 작게 (상품 페이지와 같은 기준) */
+const supplyVat = (supply) => `${won(supply)} <span class="tiny dim">(VAT 포함 ${won(supply * 1.1)})</span>`;
+function seatCompare(n, target) {
+  const a = seatPrice(n), b = seatPrice(target);
+  const d = b.supply - a.supply;
+  return `<div class="cmp-row">
+      <div><span>현재</span><b>월 ${won(a.supply)}</b><i>${n}명 × ${won(SEAT.supply)} · VAT 포함 ${won(a.price)} · 매월 ${fmt(a.credits)}C</i></div>
+      <div class="cmp-arrow">→</div>
+      <div><span>변경 후</span><b>월 ${won(b.supply)}</b><i>${target}명 × ${won(SEAT.supply)} · VAT 포함 ${won(b.price)} · 매월 ${fmt(b.credits)}C</i></div>
+    </div>
+    <div class="cmp-diff ${d > 0 ? 'up' : 'down'}">월 ${won(Math.abs(d))} ${d > 0 ? '늘어요' : '줄어요'} <span class="tiny">(VAT 포함 ${won(Math.abs(d) * 1.1)} · 크레딧 매월 ${d > 0 ? '+' : '−'}${fmt(Math.abs(b.credits - a.credits))}C)</span></div>`;
 }
 
 function vSeats() {
@@ -745,17 +759,23 @@ function vSeats() {
   let change = '';
   if (target > n) {
     change = `<div class="change-box">
-      <div class="kv"><span>오늘 결제</span><span><b>${won(c.amount)}</b> <span class="tiny dim">${c.add}명 × ${won(SEAT.supply * 1.1)} × 남은 ${c.left}일/${c.total}일</span></span></div>
-      <div class="kv"><span>오늘 지급 크레딧</span><span><b>${fmt(c.credits)}C</b> <span class="tiny dim">${c.add}명 × ${fmt(SEAT.credits)}C × ${c.left}/${c.total} · ${ymd(S.sub.next)}에 소멸</span></span></div>
-      <div class="kv"><span>다음 결제일부터</span><span>매월 ${won(seatPrice(target).price)} · ${fmt(seatPrice(target).credits)}C (${target}시트)</span></div>
-      <button class="btn btn-o btn-block mt16" data-act="seat-add">등록 카드 ****${esc(S.sub.last4)}로 ${won(c.amount)} 결제하고 ${c.add}시트 추가</button>
+      ${seatCompare(n, target)}
+      <div class="kv"><span>오늘 추가 결제 (일할)</span><span><b>${won(c.amount)}</b> <span class="tiny dim">VAT 포함</span></span></div>
+      <div class="calc-line">${c.add}명 × ${won(SEAT.supply)} × 남은 ${c.left}일/${c.total}일 = 공급가 ${won(c.addSupply)} + VAT ${won(c.vat)}</div>
+      <div class="kv"><span>오늘 지급 크레딧 (일할)</span><span><b>${fmt(c.credits)}C</b></span></div>
+      <div class="calc-line">${c.add}명 × ${fmt(SEAT.credits)}C × ${c.left}/${c.total} · ${ymd(S.sub.next)}에 소멸</div>
+      <div class="kv"><span>변경 후 월 결제액</span><span>${supplyVat(seatPrice(target).supply)}</span></div>
+      <div class="calc-line">다음 결제일 ${ymd(S.sub.next)}부터</div>
+      <button class="btn btn-o btn-block mt16" data-act="seat-add">등록 카드 ****${esc(S.sub.last4)}로 ${won(c.amount)} 결제하고 ${c.add}명 추가</button>
     </div>`;
   } else if (target < n) {
     change = `<div class="change-box">
+      ${seatCompare(n, target)}
+      <div class="kv"><span>오늘 결제</span><span><b>없음</b></span></div>
       <div class="kv"><span>적용일</span><span>다음 결제일 ${ymd(S.sub.next)}부터</span></div>
-      <div class="kv"><span>다음 결제일부터</span><span>매월 ${won(seatPrice(target).price)} · ${fmt(seatPrice(target).credits)}C (${target}시트)</span></div>
-      <div class="tiny dim">이번 결제 기간은 ${n}시트 그대로 쓰고, 환불은 없어요.</div>
-      <button class="btn btn-g btn-block mt16" data-act="seat-reduce">다음 결제일부터 ${target}시트로 줄이기</button>
+      <div class="kv"><span>변경 후 월 결제액</span><span>${supplyVat(seatPrice(target).supply)}</span></div>
+      <div class="tiny dim">이번 결제 기간(~${ymd(S.sub.next)})은 ${n}명 그대로 쓰고, 차액 환불은 없어요.</div>
+      <button class="btn btn-g btn-block mt16" data-act="seat-reduce">다음 결제일부터 ${target}명으로 줄이기</button>
     </div>`;
   }
 
@@ -764,7 +784,7 @@ function vSeats() {
   return `<section class="sec wrap">
     <div class="eyebrow">${esc(S.team?.name || 'TEAM')} · WORKSPACE</div>
     <h1 class="h2 mt8">팀원 · 시트 관리</h1>
-    <p class="lead">시트 ${n}개 중 ${S.members.length}명 사용 중 · 매월 ${fmt(n * SEAT.credits)}C · 다음 결제 ${ymd(S.sub.next)} ${won(seatPrice(nextSeats()).price)}</p>
+    <p class="lead">시트 ${n}개 중 ${S.members.length}명 사용 중 · 매월 ${fmt(n * SEAT.credits)}C · 다음 결제 ${ymd(S.sub.next)} ${won(seatPrice(nextSeats()).supply)} <span class="small muted">(VAT 포함 ${won(seatPrice(nextSeats()).price)})</span></p>
     ${S.sub.pendingSeats ? `<div class="panel mt16 warn-panel"><div class="between" style="flex-wrap:wrap;gap:8px"><span class="small">다음 결제일 ${ymd(S.sub.next)}부터 <b>${S.sub.pendingSeats}시트</b>로 줄어들어요.</span><button class="btn btn-g btn-sm" data-act="seat-reduce-cancel">감소 취소</button></div></div>` : ''}
     <div class="grid g2 mt24" style="align-items:start">
       <div class="panel">

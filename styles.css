@@ -341,3 +341,4 @@ input, select { font-family: inherit; }
 .cmp-diff .tiny { font-weight: 400; color: var(--muted); }
 .calc-line { font-size: 12px; color: var(--muted); margin: -4px 0 6px; text-align: right; }
 .change-box .kv > span:first-child { white-space: nowrap; }
+.ftr .links + .links { margin-top: 6px; }

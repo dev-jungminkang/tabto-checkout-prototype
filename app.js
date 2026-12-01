@@ -10,12 +10,13 @@ const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}.${String(
 
 /* ───────── 상품 (TabTo 사업계획서 v1.3 + 11/27 회의 시트제 변경) ─────────
    2027.1 Team 우선 출시 · Personal은 2028.1 출시. 충전 6개월은 경영관리본부 승인 전 검토안.
-   팀: 시트당 공급가 10,000원 · 시트당 매월 10,000C 포함 · 2~30명 셀프 결제 · 31명 이상 엔터프라이즈.
+   팀 (12/1 가격 변경): 1인권 공급가 50,000원(결제 55,000원) · 1인당 매월 40,000C 포함 · 1~30인 셀프 결제 · 31명 이상 엔터프라이즈.
+   2인권 100,000원 · 80,000C / 3인권 150,000원 · 120,000C / 4인권 200,000원 · 160,000C … (1인당 같은 비율)
    차감: 공급사 모델 원가 × 1.2 (마진 배율) · API 환율 가정 1,500원/USD. */
 const PLAN_VER = 'v1.3';
 const PROPOSAL = '상품 변경 제안 (11/27 회의)'; // 사업계획 v1.3 상품 구성에 대한 변경 제안 · 회의에서 승인
 const MARGIN = 1.2;
-const SEAT = { supply: 10000, credits: 10000, min: 2, max: 30, def: 5 };
+const SEAT = { supply: 50000, credits: 40000, min: 1, max: 30, def: 2 };
 const seatPrice = (n) => ({ supply: n * SEAT.supply, vat: n * SEAT.supply / 10, price: n * SEAT.supply * 1.1, credits: n * SEAT.credits });
 const clampSeats = (n) => Math.max(SEAT.min, Math.min(SEAT.max, n));
 const PERSONAL_LAUNCH = '2028년 1월';
@@ -23,7 +24,7 @@ const PLANS = {
   free: { id: 'free', who: 'p', name: 'Free Trial', price: 0, credits: 5000, line: '핵심 제작 경험 체험', feats: ['5,000C 지급 · 14일', '핵심 제작 기능 체험', '별도 충전 불가'], review: '5,000C · 14일은 검토안' },
   basic: { id: 'basic', who: 'p', name: 'Personal Basic', price: 29000, credits: 20000, line: '개인 창작자의 정기 제작', feats: ['매월 20,000C', '남은 크레딧은 다음 결제일에 소멸', '별도 충전 1원/C + VAT'] },
   plus: { id: 'plus', who: 'p', name: 'Personal Plus', price: 79000, credits: 70000, line: '월간 제작량 확대', feats: ['매월 70,000C', '남은 크레딧은 다음 결제일에 소멸', '별도 충전 1원/C + VAT'], hot: true },
-  team: { id: 'team', who: 't', name: 'Team', line: '팀 워크스페이스 · 공용 크레딧', feats: ['시트당 매월 10,000C 포함 (팀 공용 풀)', '공동 워크스페이스 · 제작 자산 공유', '팀원별 사용량 · 한도 관리', '시트는 언제든 추가 · 감소'], hot: true },
+  team: { id: 'team', who: 't', name: 'Team', line: '팀 워크스페이스 · 공용 크레딧', feats: ['1인당 매월 40,000C 포함 (팀 공용 풀)', '공동 워크스페이스 · 제작 자산 공유', '팀원별 사용량 · 한도 관리', '시트는 언제든 추가 · 감소'], hot: true },
 };
 const PACKS = {
   /* 11/30 변경: 5만 · 10만 · 30만 · 50만 · 100만 원 (공급가). 보너스는 미정 (협의 필요) → 지급 크레딧 = 공급가 */
@@ -108,14 +109,14 @@ function prog(at) {
 const personaSeg = () => `<div class="seg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="persona" data-v="e">엔터프라이즈</button><button class="${S.persona === 'p' ? 'on' : ''}" data-act="persona" data-v="p">개인 · 2028</button></div>`;
 const SIX_MONTH_NOTE = '6개월 (경영관리본부 승인 전 검토안)';
 
-/* 인원 조절 (−/+) — 2~30명, 30명에서 + 막고 엔터프라이즈 안내 */
+/* 인원 조절 (−/+) — 1~30인권, 30명에서 + 막고 엔터프라이즈 안내 */
 const stepper = (n, act, max = SEAT.max) => `<div class="stepper">
   <button data-act="${act}" data-d="-1" ${n <= SEAT.min ? 'disabled' : ''} aria-label="한 명 줄이기">−</button>
   <span><b>${n}</b>명${n >= max ? '<i>max</i>' : ''}</span>
   <button data-act="${act}" data-d="1" ${n >= max ? 'disabled' : ''} aria-label="한 명 늘리기">+</button></div>`;
 const entHint = (n) => (n >= SEAT.max
   ? `<div class="ent-hint">31명 이상이면 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 견적을 받아요.</div>`
-  : `<div class="tiny dim">${SEAT.min}~${SEAT.max}명 셀프 결제 · 31명 이상은 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a></div>`);
+  : `<div class="tiny dim">${SEAT.min}~${SEAT.max}인권 셀프 결제 · 31명 이상은 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a></div>`);
 
 function teamCard() {
   const n = S.seats || SEAT.def;
@@ -124,7 +125,8 @@ function teamCard() {
   return `<div class="plan hot">
     <span class="badge b-o top">2027.1 출시</span>
     <div><div class="h3">${p.name}</div><div class="small muted">${p.line}</div></div>
-    <div class="price">${won(SEAT.supply)}<small>/시트 · 월 · VAT 별도</small></div>
+    <div class="price">${won(SEAT.supply)}<small>/1인 · 월 · VAT 별도</small></div>
+    <div class="tiny dim">1인권 결제 ${won(SEAT.supply * 1.1)} (VAT 포함) · 1인당 매월 ${fmt(SEAT.credits)}C</div>
     <div class="seat-box">
       <div class="between"><span class="small muted">팀 인원</span>${stepper(n, 'seats')}</div>
       <div class="kv"><span>월 결제액</span><span><b>${won(q.price)}</b> <span class="tiny dim">(공급가 ${won(q.supply)} + VAT)</span></span></div>
@@ -132,7 +134,7 @@ function teamCard() {
     </div>
     ${entHint(n)}
     <ul class="feat">${p.feats.map((f) => `<li>${f}</li>`).join('')}</ul>
-    <button class="btn btn-o btn-block" data-act="pick" data-id="team">${n}명으로 시작하기</button>
+    <button class="btn btn-o btn-block" data-act="pick" data-id="team">${n}인권으로 시작하기</button>
   </div>`;
 }
 
@@ -199,7 +201,7 @@ function vTeamPricing() {
   <section class="sec wrap">
     <div class="eyebrow">PRICING</div>
     <h1 class="h1">Tab To Create.<br>팀 인원만큼 고르세요.</h1>
-    <p class="lead">시트(1인)당 월 ${won(SEAT.supply)}이고, 시트마다 매월 ${fmt(SEAT.credits)}C가 들어와요. 결제하면 바로 제작을 시작할 수 있어요.</p>
+    <p class="lead">1인권 월 ${won(SEAT.supply)}(VAT 별도)이고, 1인당 매월 ${fmt(SEAT.credits)}C가 들어와요. 인원을 늘리면 금액과 크레딧이 같은 비율로 늘어요. 결제하면 바로 제작을 시작할 수 있어요.</p>
     <div class="mt24">${personaSeg()}</div>
     <div class="grid g2 mt32" style="align-items:stretch">
       ${teamCard()}
@@ -217,8 +219,8 @@ function vTeamPricing() {
       <tr><td>100만 원 초과</td><td colspan="5" class="muted">별도 견적 · 세금계산서 계약</td></tr></tbody></table></div>
       <p class="tiny dim" style="margin:10px 0 0">카드 결제 가능 = 토스 안내 기준 카드사 9곳 중 건당·월 누적 한도 안에 드는 곳 (이번 달 첫 결제 기준). 퀵계좌이체는 1회 30만 원까지라 30만 원 이상은 뱅크페이로 안내해요. 충전 화면에서는 5만~100만 원 사이를 1만 원 단위로 직접 정할 수도 있어요.</p>
     </div>
-    <div class="mt24">${memo(`<b>11/30 충전 금액 변경</b> — 5만 · 10만 · 30만 · 50만 · 100만 원 (공급가) 5단계. <b>보너스는 미정 (협의 필요)</b>이라 지금은 공급가 = 지급 크레딧으로 표시해요.<br><b>${PROPOSAL} · 승인</b> — 사업계획 ${PLAN_VER}의 팀 상품(Team Pro 10만 · Business 30만, 크레딧 미포함)을 바꾸는 제안이에요. ① 10만/30만 묶음 대신 시트제 (11명이면 11시트) ② 시트당 ${won(SEAT.supply)} ③ 구독에 기본 크레딧 포함 (첫 구독 직후 충전 결제를 없앰).<br>
-      원가: 마진 배율 ${MARGIN}이면 ${fmt(SEAT.credits)}C의 생성 원가는 약 ${won(costPerSeat)} (시트 공급가의 ${Math.round((costPerSeat / SEAT.supply) * 100)}%). PG 수수료 3.4% (${won(pgFee)})까지 빼면 <b>포함 크레딧을 다 쓸 때 시트당 약 ${won(SEAT.supply - costPerSeat - pgFee)}</b>이 남아요. 다 쓰지 않은 크레딧은 다음 결제일에 소멸해요.<br>
+    <div class="mt24">${memo(`<b>11/30 충전 금액 변경</b> — 5만 · 10만 · 30만 · 50만 · 100만 원 (공급가) 5단계. <b>보너스는 미정 (협의 필요)</b>이라 지금은 공급가 = 지급 크레딧으로 표시해요.<br><b>12/1 가격 변경</b> — 1인권 ${won(SEAT.supply)}(결제 ${won(SEAT.supply * 1.1)}) · 1인당 ${fmt(SEAT.credits)}C. 2인권 ${won(SEAT.supply * 2)} · ${fmt(SEAT.credits * 2)}C, 3인권 ${won(SEAT.supply * 3)} · ${fmt(SEAT.credits * 3)}C, 4인권 ${won(SEAT.supply * 4)} · ${fmt(SEAT.credits * 4)}C … (11/30안: 시트당 10,000원 · 10,000C · 2명부터)<br><b>${PROPOSAL} · 승인</b> — 사업계획 ${PLAN_VER}의 팀 상품(Team Pro 10만 · Business 30만, 크레딧 미포함)을 바꾸는 제안이에요. ① 10만/30만 묶음 대신 인원제 (11명이면 11인권) ② 구독에 기본 크레딧 포함 (첫 구독 직후 충전 결제를 없앰).<br>
+      원가: 마진 배율 ${MARGIN}이면 ${fmt(SEAT.credits)}C의 생성 원가는 약 ${won(costPerSeat)} (1인권 공급가의 ${Math.round((costPerSeat / SEAT.supply) * 100)}%). PG 수수료 3.4% (${won(pgFee)})까지 빼면 <b>포함 크레딧을 다 쓸 때 1인당 약 ${won(SEAT.supply - costPerSeat - pgFee)}</b>이 남아요. 다 쓰지 않은 크레딧은 다음 결제일에 소멸해요.<br>
       구독은 <b>빌링 MID</b>(카드 정기결제, D+4 정산), 충전은 <b>환금성 MID</b>(단건 결제, M+4 정산). 시트 추가 때 등록 카드(빌링키)로 일할 금액을 바로 결제할 수 있는지 토스 확인 필요.`)}</div>
   </section>`;
 }
@@ -980,7 +982,7 @@ function vTerms() {
     <ul>
       <li>출시 순서 (사업계획 ${PLAN_VER}): 팀 2027년 1월 · 개인 <span class="draft">${PERSONAL_LAUNCH}</span> → 1차 약관은 팀 조항 중심, 개인 조항은 출시 전 추가 가능</li>
       <li>개인 구독: Personal Basic 29,000원 / Plus 79,000원 (VAT 포함), 월 크레딧 20,000C / 70,000C</li>
-      <li>팀 구독 (11/27 회의 변경): <span class="draft">시트당 월 10,000원 (VAT 별도) · 2~30명 · 시트당 매월 10,000C 포함 (팀 공용, 다음 결제일 소멸) · 31명 이상은 엔터프라이즈 계약</span></li>
+      <li>팀 구독 (12/1 가격 변경): <span class="draft">1인권 월 50,000원 (VAT 별도, 결제 55,000원) · 1~30인 · 1인당 매월 40,000C 포함 (팀 공용, 다음 결제일 소멸) · 31명 이상은 엔터프라이즈 계약</span></li>
       <li>시트 변경: <span class="draft">추가는 즉시 일할 결제 + 크레딧 일할 지급 / 감소는 다음 결제일부터 적용, 이번 기간 환불 없음</span></li>
       <li>충전: 1C = 1원 (VAT 별도), 유효기간 <span class="draft">6개월 (경영관리본부 승인 전 검토안 · 대안: 기본 3개월 + 기업 계약 6개월)</span>, 팀 구독 중에만 충전 · 개인은 Basic·Plus 구독 중에만 충전</li>
       <li>연 단위 결제 없음 (토스 빌링 조건)</li>

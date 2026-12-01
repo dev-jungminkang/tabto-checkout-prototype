@@ -12,10 +12,10 @@ const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}.${String(
    2027.1 Team 우선 출시 · Personal은 2028.1 출시. 충전 6개월은 경영관리본부 승인 전 검토안.
    팀 (12/1 가격 변경): 1인권 공급가 50,000원(결제 55,000원) · 1인당 매월 40,000C 포함 · 1~30인 셀프 결제 · 31명 이상 엔터프라이즈.
    2인권 100,000원 · 80,000C / 3인권 150,000원 · 120,000C / 4인권 200,000원 · 160,000C … (1인당 같은 비율)
-   차감: 공급사 모델 원가 × 1.2 (마진 배율) · API 환율 가정 1,500원/USD. */
+   차감: 공급사 모델 원가 × 1.3 (마진 배율, 12/1 확정) · API 환율 가정 1,500원/USD. */
 const PLAN_VER = 'v1.3';
 const PROPOSAL = '상품 변경 제안 (11/27 회의)'; // 사업계획 v1.3 상품 구성에 대한 변경 제안 · 회의에서 승인
-const MARGIN = 1.2;
+const MARGIN = 1.3; // 12/1 확정 (11/30까지 프로토타입은 1.2)
 const SEAT = { supply: 50000, credits: 40000, min: 1, max: 30, def: 2 };
 const seatPrice = (n) => ({ supply: n * SEAT.supply, vat: n * SEAT.supply / 10, price: n * SEAT.supply * 1.1, credits: n * SEAT.credits });
 const clampSeats = (n) => Math.max(SEAT.min, Math.min(SEAT.max, n));
@@ -220,7 +220,7 @@ function vTeamPricing() {
       <p class="tiny dim" style="margin:10px 0 0">카드 결제 가능 = 토스 안내 기준 카드사 9곳 중 건당·월 누적 한도 안에 드는 곳 (이번 달 첫 결제 기준). 퀵계좌이체는 1회 30만 원까지라 30만 원 이상은 뱅크페이로 안내해요. 충전 화면에서는 5만~100만 원 사이를 1만 원 단위로 직접 정할 수도 있어요.</p>
     </div>
     <div class="mt24">${memo(`<b>11/30 충전 금액 변경</b> — 5만 · 10만 · 30만 · 50만 · 100만 원 (공급가) 5단계. <b>보너스는 미정 (협의 필요)</b>이라 지금은 공급가 = 지급 크레딧으로 표시해요.<br><b>12/1 가격 변경</b> — 1인권 ${won(SEAT.supply)}(결제 ${won(SEAT.supply * 1.1)}) · 1인당 ${fmt(SEAT.credits)}C. 2인권 ${won(SEAT.supply * 2)} · ${fmt(SEAT.credits * 2)}C, 3인권 ${won(SEAT.supply * 3)} · ${fmt(SEAT.credits * 3)}C, 4인권 ${won(SEAT.supply * 4)} · ${fmt(SEAT.credits * 4)}C … (11/30안: 시트당 10,000원 · 10,000C · 2명부터)<br><b>${PROPOSAL} · 승인</b> — 사업계획 ${PLAN_VER}의 팀 상품(Team Pro 10만 · Business 30만, 크레딧 미포함)을 바꾸는 제안이에요. ① 10만/30만 묶음 대신 인원제 (11명이면 11인권) ② 구독에 기본 크레딧 포함 (첫 구독 직후 충전 결제를 없앰).<br>
-      원가: 마진 배율 ${MARGIN}이면 ${fmt(SEAT.credits)}C의 생성 원가는 약 ${won(costPerSeat)} (1인권 공급가의 ${Math.round((costPerSeat / SEAT.supply) * 100)}%). PG 수수료 3.4% (${won(pgFee)})까지 빼면 <b>포함 크레딧을 다 쓸 때 1인당 약 ${won(SEAT.supply - costPerSeat - pgFee)}</b>이 남아요. 다 쓰지 않은 크레딧은 다음 결제일에 소멸해요.<br>
+      원가: 마진 배율 ${MARGIN}(12/1 확정)이면 ${fmt(SEAT.credits)}C의 생성 원가는 약 ${won(costPerSeat)} (1인권 공급가의 ${Math.round((costPerSeat / SEAT.supply) * 100)}%). PG 수수료 3.4% (${won(pgFee)})까지 빼면 <b>포함 크레딧을 다 쓸 때 1인당 약 ${won(SEAT.supply - costPerSeat - pgFee)}</b>이 남아요. 다 쓰지 않은 크레딧은 다음 결제일에 소멸해요.<br>
       구독은 <b>빌링 MID</b>(카드 정기결제, D+4 정산), 충전은 <b>환금성 MID</b>(단건 결제, M+4 정산). 시트 추가 때 등록 카드(빌링키)로 일할 금액을 바로 결제할 수 있는지 토스 확인 필요.`)}</div>
   </section>`;
 }
@@ -615,7 +615,7 @@ function vPaid() {
 /* 미정: fal·BytePlus·Higgsfield 등 외부 모델 원가를 탭토 크레딧으로 얼마에 차감할지(모델별 차감 크레딧)는 아직 정해지지 않았어요.
    그래서 에디터에서 생성 전에 정확한 차감량을 보여 줄 수 있는지도 미정 → 화면 안내에서 그 문장은 뺐어요.
    예상 생성량 — 탭토 11/1~11/30 사용량 상위 모델 (관리자 화면 기준, 많이 쓴 순)
-   1회 차감 = 원가(USD) × 1,500원/USD × 마진 배율 1.2. 원가를 모르는 모델은 usd: null → 화면에 "단가 확인 필요"로 표시.
+   1회 차감 = 원가(USD) × 1,500원/USD × 마진 배율 1.3 (12/1 확정). 원가를 모르는 모델은 usd: null → 화면에 "단가 확인 필요"로 표시.
    씨댄스 2.5 720p 5초 $1.155는 탭토 실측(11/16~24). 나머지 모델 단가는 관리자 차감 설정값으로 채워야 해요. */
 const MODELS = [
   { id: 'dreamina-seedance-2-5-260628', n: '씨댄스 2.5', vendor: 'BytePlus · v2v', unit: '720p · 5초', usd: 1.155 },
@@ -702,7 +702,7 @@ function vCredits() {
       <div class="panel"><div class="h3">사용 내역</div><div class="scroll-x"><table class="tbl mt8"><thead><tr><th>작업</th><th class="r">크레딧</th><th>차감된 곳</th></tr></thead><tbody>${useRows}</tbody></table></div></div>
     </div>
     <div class="panel mt24"><div class="h3">결제 내역 · 영수증</div><div class="scroll-x"><table class="tbl mt8"><thead><tr><th>날짜</th><th>내용</th><th>결제 수단</th><th class="r">금액</th></tr></thead><tbody>${orderRows}</tbody></table></div></div>
-    <div class="mt16">${memo(`구독(포함) 크레딧은 다음 결제일에 소멸, 충전 크레딧은 6개월 유지. 차감은 <b>만료일이 빠른 크레딧부터</b> → 보통 포함 크레딧이 먼저 쓰여요. <b>지금 코드</b>는 구독 크레딧도 6개월 유지라 바꿔야 해요.<br>예시 차감량은 탭토 실측 원가 × 1,500원/USD × <b>${MARGIN}</b>이에요. 지금 운영 설정(1,500원 × 1.2)과 같아서 설정 변경은 필요 없어요.<br><b>미정</b>: fal 등 외부에서 가져오는 모델의 원가를 탭토 크레딧 몇 C로 차감할지 아직 정하지 않았어요. 정해지기 전에는 생성 전에 정확한 차감량을 안내할 수 없어서, 화면에는 "참고용 추정치"로만 보여 줘요.`)}</div>
+    <div class="mt16">${memo(`구독(포함) 크레딧은 다음 결제일에 소멸, 충전 크레딧은 6개월 유지. 차감은 <b>만료일이 빠른 크레딧부터</b> → 보통 포함 크레딧이 먼저 쓰여요. <b>지금 코드</b>는 구독 크레딧도 6개월 유지라 바꿔야 해요.<br>예시 차감량은 탭토 실측 원가 × 1,500원/USD × <b>${MARGIN}</b>이에요. 마진 배율 1.3은 12/1 확정이고, <b>지금 운영 설정은 1,500원 × 1.2</b>라서 관리자 차감 설정을 1.3으로 바꿔야 해요.<br><b>미정</b>: fal 등 외부에서 가져오는 모델의 원가를 탭토 크레딧 몇 C로 차감할지 아직 정하지 않았어요. 정해지기 전에는 생성 전에 정확한 차감량을 안내할 수 없어서, 화면에는 "참고용 추정치"로만 보여 줘요.`)}</div>
   </section>`;
 }
 

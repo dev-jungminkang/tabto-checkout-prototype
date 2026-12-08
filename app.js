@@ -249,7 +249,12 @@ function vHome() {
       <h1 class="hero-h"><span>탭으로 만들고.</span>
         <span class="l2"><span class="ind">톡으로 연결하다.</span><button class="hero-watch" type="button"><i>▶</i>쇼케이스 보기</button></span></h1>
     </div>
-    <div class="hero-reel"><div class="au-note">${memo('<b>진입-01 · 결정 (12/8)</b> 실서비스 첫 화면에는 요금제로 가는 길이 없어요. 상단 메뉴에 <b>요금제</b>를 추가하고, <b>워크스페이스 시작</b> 버튼은 가입 모달 대신 요금 페이지로 보내요. 로그인은 지금처럼 로그인 모달이에요. 그 밖의 첫 화면 구성은 기존 그대로예요.')}</div></div>
+    <div class="hero-reel"><div class="au-note"><div class="fk"><b>검토용 · 가입 전에 오는 사람은 세 종류예요</b>
+        <div class="fk-g">
+          <div class="fk-c"><em>1</em><strong>팀을 살 사람</strong><p>어드민이 될 사람이에요. 요금제를 보고 가입한 뒤 팀을 만들고 결제해요.</p><small>워크스페이스 시작 → 요금제 → 가입 → 팀 만들기 → 결제</small><button data-go="pricing">이 길로 보기</button></div>
+          <div class="fk-c"><em>2</em><strong>초대받은 구성원</strong><p>어드민이 보낸 초대 메일이나 참여 코드로 와요. 결제하지 않아요.</p><small>초대 메일 링크 → 계정 만들기 → 작업공간</small><button data-go="join">이 길로 보기</button></div>
+          <div class="fk-c"><em>3</em><strong>이미 회원인 사람</strong><p>어드민·구성원·플랜 없는 회원이 다시 들어와요. 사람마다 도착하는 곳이 달라요.</p><small>로그인 → 작업공간</small><button data-go="login">이 길로 보기</button></div>
+        </div></div>${memo('<b>진입-01 · 결정 (12/8)</b> 실서비스 첫 화면에는 요금제로 가는 길이 없어요. 상단 메뉴에 <b>요금제</b>를 추가하고, <b>워크스페이스 시작</b> 버튼은 가입 모달 대신 요금 페이지로 보내요. 로그인은 지금처럼 로그인 모달이에요. 그 밖의 첫 화면 구성은 기존 그대로예요.')}</div></div>
   </section>`;
 }
 
@@ -296,8 +301,45 @@ function vSignup() {
       <div class="au-err">${e.consent || ''}</div>
     </div>
     <button class="au-submit" data-act="signup">계정 만들기</button>
-    <p class="au-foot">이미 계정이 있나요? <a href="#/pricing">로그인</a></p><p class="au-foot" style="margin-top:6px">팀에 초대받았나요? <a href="#/join">팀에 합류하기</a></p>`,
+    <p class="au-foot">이미 계정이 있나요? <a href="#/login">로그인</a></p><p class="au-foot" style="margin-top:6px">팀에 초대받았나요? <a href="#/join">팀에 합류하기</a></p>`,
     memo('<b>가입-01 · 결정</b> 동의 항목을 처리방침 별첨 문구대로 바꿨어요. 실서비스의 “이용약관 동의 (사업자 전용 서비스)”와 “개인정보 수집·이용 동의”는 빠지고, <b>국외 이전 동의 [필수]</b>와 처리방침 안내 링크가 들어가요. 설명 문구의 VideoGenFlow는 TabTo로 바꿨어요. 화면 모양·폼·이메일 인증은 기존 기능 그대로예요.'));
+}
+
+/* ───────── 로그인 (실서비스 N_Login.tsx 그대로) — 가입-03 ───────── */
+const LOGIN_WHO = [
+  ['admin', '어드민', '작업공간 (어드민 보기)'],
+  ['member', '구성원', '작업공간 (구성원 보기)'],
+  ['none', '플랜 없는 회원', '작업공간 (구독 전 보기)'],
+  ['orphan', '소속 팀 없음', '참여 코드 입력 화면'],
+  ['unverified', '이메일 미인증', '로그인 안 됨 · 인증 메일 재전송'],
+];
+function vLogin() {
+  const L = UI.login || (UI.login = { who: 'admin', err: '', resent: false });
+  const seg = LOGIN_WHO.map(([v, t]) => `<button class="${L.who === v ? 'on' : ''}" data-act="login-who" data-v="${v}">${t}</button>`).join('');
+  const dest = LOGIN_WHO.find((w) => w[0] === L.who)[2];
+  const show = `<aside class="au-show"><i class="g1"></i><i class="g2"></i><i class="g3"></i>
+      <div class="au-chips"><span>통합 AI 플랫폼</span><span>크리에이티브 인프라</span></div>
+      <div class="au-quote"><p class="ko">"하나의 통합 플랫폼에서 AI 기반 콘텐츠 파이프라인과 프로덕션 워크플로우를 관리할 수 있습니다."</p><b>TabTo</b><small>지능형 프로덕션 파트너</small></div>
+    </aside>`;
+  const biz = `<div class="au-biz"><span>(주)자이언트스텝 (GIANTSTEP)</span><span>·</span><span>사업자등록번호 211-88-13952</span><span>·</span><span>통신판매업 신고번호 2024-서울강남-06943</span><span>·</span><a href="#/terms">사업자 정보</a></div>`;
+  const form = `<div class="ws-ctl lg-ctl"><b>검토용 스위치</b><span>로그인하는 사람 <span class="ws-seg">${seg}</span></span><span class="lg-dest">→ ${dest}</span></div>
+    <div class="au-head"><h2 class="au-title ko">로그인</h2>
+      <p class="au-sub">워크플로우, 프로젝트, 렌더링 히스토리를 한곳에서 이어서 관리하세요.</p></div>
+    <div class="au-field first"><label class="au-label" for="l-email">이메일</label><input class="au-input" id="l-email" type="email" placeholder="you@example.com"></div>
+    <div class="au-field"><label class="au-label" for="l-pw">비밀번호</label><input class="au-input" id="l-pw" type="password" placeholder="비밀번호를 입력하세요"></div>
+    <div class="lg-forgot"><button type="button" class="au-view" data-act="login-forgot">비밀번호를 잊으셨나요?</button></div>
+    <div class="au-err">${L.err}</div>
+    ${L.err && L.who === 'unverified' ? `<button class="au-ghost" data-act="login-resend">인증 메일 다시 보내기</button>${L.resent ? '<p class="lg-ok">인증 메일을 다시 보냈습니다.</p>' : ''}` : ''}
+    <button class="au-submit" data-act="login-submit">로그인 (시뮬레이션)</button>
+    <p class="au-foot">처음 오셨나요? <a href="#/pricing">계정 만들기</a></p>
+    <p class="au-foot" style="margin-top:6px">팀에 초대받았나요? <a href="#/join">팀에 합류하기</a></p>`;
+  const note = memo(`<b>가입-03 · 미결</b> 프로토타입에 로그인 화면이 없어서 헤더의 “로그인”이 가입 폼으로 갔어요. 실서비스 로그인 화면(N_Login)을 그대로 옮기고 헤더·가입 폼·합류 화면의 “로그인”을 여기로 이었어요. 화면 모양·문구·오류 메시지는 기존 그대로예요.<br>
+    <b>로그인 뒤에 가는 곳</b> 실서비스는 모두 작업공간으로 보내고, 소속 조직이 없는 계정만 참여 코드 입력으로 보내요. 팀 시트를 팔면 같은 작업공간이라도 사람마다 보이는 것이 달라요: 어드민은 크레딧·결제 관리, 구성원은 크레딧 잔액만, 플랜 없는 회원은 요금제 안내. 위 스위치로 다섯 경우를 볼 수 있어요.<br>
+    <b>바꾼 곳 한 군데</b> “처음 오셨나요? 계정 만들기”는 실서비스에서 가입 폼으로 가지만, 진입-01 결정(가입 전에 요금제를 먼저 본다)에 맞춰 요금 페이지로 보냈어요. “팀에 합류하기” 줄은 새로 넣었어요(합류-01).<br>
+    <b>가입-04 · 미결</b> 플랜 없이 가입한 회원이 로그인하면 지금은 작업공간의 “구독 전” 보기로 가요. 실서비스는 가입 뒤 항상 관리자 승인 대기라서, 승인 대기를 없애고 바로 들여보낼지 정해야 해요.`);
+  return `<div class="au-scene"><div class="au-overlay"><div class="au-stack">
+      <div class="au-card"><div class="au-form">${form}</div>${show}<div class="au-lang">한국어 <i>▾</i></div></div>
+      ${biz}</div><div class="au-note">${note}</div></div></div>`;
 }
 
 /* ───────── 3. 계정 활성화 ───────── */
@@ -1163,7 +1205,7 @@ function vJoin() {
       <label class="chk"><input type="checkbox"><span><span class="opt-l">[선택]</span> 마케팅 정보 수신에 동의합니다</span></label>
     </div>
     <button class="btn btn-grad btn-block" data-act="join-submit">${mail ? '계정 만들고 합류하기' : '계정 만들고 가입 신청하기'} (시뮬레이션)</button>
-    <p class="renew" style="text-align:center">이미 계정이 있나요? <a href="#/join">로그인하고 합류하기</a></p>`);
+    <p class="renew" style="text-align:center">이미 계정이 있나요? <a href="#/login">로그인하고 합류하기</a></p>`);
 }
 
 /* ───────── 대시보드 (작업공간) — 로그인한 사람의 요금·결제 진입점 (진입-02) ───────── */
@@ -1322,7 +1364,7 @@ function vLegalChecks() { return vLegal('checks'); }
 /* ───────── 라우팅 · 공통 렌더 ───────── */
 const ROUTES = {
   home: [vHome, 0], pricing: [vPricing, 1], signup: [vSignup, 2], activate: [vActivate, 3], team: [vTeam, 4], checkout: [vCheckout, 5],
-  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], workspace: [vWorkspace, 0], join: [vJoin, 0], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
+  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], workspace: [vWorkspace, 0], join: [vJoin, 0], login: [vLogin, 0], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
   enterprise: [vEnterprise, 2], 'ent-quote': [vEntQuote, 3], 'ent-invoice': [vEntInvoice, 4],
 };
 let lastRoute = null;
@@ -1344,7 +1386,7 @@ function render() {
 function renderHeader() {
   $('#hdr-r').innerHTML = S.user
     ? `<a class="tt-link" href="#/workspace">작업공간</a><span class="muted small" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.user.email)}</span><button class="btn btn-w btn-sm" data-go="credits">${fmt(balance())}C</button>`
-    : `<a class="tt-link" href="#/signup">로그인</a><button class="tt-cta" data-go="pricing">워크스페이스 시작</button>`;
+    : `<a class="tt-link" href="#/login">로그인</a><button class="tt-cta" data-go="pricing">워크스페이스 시작</button>`;
 }
 function renderSim() {
   const names = isEnt() ? ['상품', '도입 문의', '견적 확인', '청구·입금', '크레딧'] : ['상품', '가입', '활성화', '팀', '결제 동의', '카드 등록', '충전', '크레딧', ...(isTeam() ? ['시트'] : [])];
@@ -1390,6 +1432,22 @@ const ACT = {
   'join-via'(el) { UI.join.via = el.dataset.v; UI.join.st = 'form'; render(); },
   'join-st'(el) { UI.join.st = el.dataset.v; render(); window.scrollTo(0, 0); },
   'join-submit'() { UI.join.st = UI.join.via === 'mail' ? 'done' : 'pending'; render(); window.scrollTo(0, 0); },
+  'login-who'(el) { UI.login = { who: el.dataset.v, err: '', resent: false }; render(); },
+  'login-forgot'() { toast('비밀번호 재설정은 기존 기능 그대로예요'); },
+  'login-resend'() { UI.login.resent = true; render(); },
+  'login-submit'() {
+    const w = UI.login.who;
+    if (w === 'unverified') { UI.login.err = '로그인 전에 이메일을 인증해 주세요.'; render(); return; }
+    if (w === 'orphan') { UI.join = { via: 'code', st: 'form' }; go('join'); return; }
+    if (w === 'admin') {
+      S.persona = 't'; S.plan = 'team'; S.user = { email: 'lead@studio.kr', name: '홍길동' }; S.verified = true; S.active = true;
+      if (!S.team) S.team = { name: '스튜디오 모션랩', kind: '회사 · 기관' };
+      if (!S.sub || S.sub.trial) { UI.last4 = '4321'; completeSub(); }
+    } else if (w === 'none') {
+      const keep = { persona: S.persona, act: S.act }; S = { ...DEF(), ...keep, user: { email: 'visitor@example.com', name: '방문자' }, verified: true, active: true };
+    }
+    save(); UI.dash = { who: w, opt: 'all', menu: true }; go('workspace');
+  },
   'join-go'() { UI.dash = { who: 'member', opt: 'all', menu: true }; go('workspace'); },
   'dash-who'(el) { UI.dash.who = el.dataset.v; render(); },
   'dash-opt'(el) { UI.dash.opt = el.dataset.v; render(); },

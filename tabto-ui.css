@@ -382,6 +382,23 @@ body[data-route=workspace] .hdr, body[data-route=workspace] .ftr { display: none
 /* ───────── 구성원 합류 (12/8) ───────── */
 body[data-route=join] .paper.jn { max-width: 600px; }
 .jn-ctl { margin-bottom: 18px; }
+/* 로그인 · 첫 화면 갈림길 */
+.lg-ctl { margin-bottom: 18px; flex-direction: column; align-items: flex-start; }
+.lg-ctl > span { flex-wrap: wrap; }
+.lg-ctl .ws-seg { flex-wrap: wrap; }
+.lg-dest { font-weight: 700; }
+.lg-forgot { text-align: right; margin: 2px 0 6px; }
+.lg-ok { margin: 0 0 8px; text-align: center; color: #166534; font-size: 12px; }
+.fk { margin-bottom: 12px; padding: 14px 16px; border: 1px dashed #eab308; border-radius: 12px; background: #fef9c3; color: #854d0e; font-size: 13px; text-align: left; }
+.fk > b { display: block; margin-bottom: 10px; color: #a16207; }
+.fk-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.fk-c { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: #fffdf0; border: 1px solid #f0dc8a; }
+.fk-c em { width: 20px; height: 20px; border-radius: 50%; background: #a16207; color: #fff; font-style: normal; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.fk-c strong { color: #422006; font-size: 14px; }
+.fk-c p { margin: 0; line-height: 1.5; }
+.fk-c small { color: #a16207; font-size: 11px; line-height: 1.4; }
+.fk-c button { margin-top: auto; height: 30px; border: 0; border-radius: 8px; background: #422006; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+@media (max-width: 720px) { .fk-g { grid-template-columns: 1fr; } }
 .jn-know { padding: 12px 14px; border-radius: 13px; background: #fff7ed; border: 1px solid #fed7aa; }
 .jn-know ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12.5px; line-height: 1.6; color: var(--tt-label); }
 .jn-know ul b { color: var(--tt-strong); font-weight: 700; }

@@ -510,7 +510,7 @@ function vSubscribed() {
     </div>
     <p class="small muted mt16">결제 내용과 환불 규정을 ${esc(S.user?.email || '가입 이메일')}로도 보냈어요.</p>
     <div class="row mt24" style="flex-wrap:wrap">
-      ${isTeam() ? '<button class="btn btn-o" data-go="credits">제작 시작하기</button><button class="btn btn-g" data-go="seats">구성원 초대 · 시트 관리</button>' : '<button class="btn btn-o" data-go="credits">제작 시작하기</button><button class="btn btn-g" data-go="charge">추가 충전</button>'}
+      ${isTeam() ? '<button class="btn btn-o" data-go="workspace">제작 시작하기</button><button class="btn btn-g" data-go="seats">구성원 초대 · 시트 관리</button>' : '<button class="btn btn-o" data-go="credits">제작 시작하기</button><button class="btn btn-g" data-go="charge">추가 충전</button>'}
     </div>
     <div class="mt24">${memo(`<b>결제-05 · 반영</b> 크레딧 유효 기한을 다음 결제일 전날 날짜로 적었어요.<br>
       <b>정책 제2조 ④</b> 결제 완료 후에도 과금 방식과 환불 규정을 이메일 등으로 알려야 해서 이메일 발송 문구를 넣었어요. 메일 본문은 따로 만들어야 해요.<br>
@@ -1085,6 +1085,104 @@ function completeEnt() {
   save();
 }
 
+/* ───────── 대시보드 (작업공간) — 로그인한 사람의 요금·결제 진입점 (진입-02) ───────── */
+const WS_ICON = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  files: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  projects: '<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>',
+  star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1Z"/>',
+  assets: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  apps: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  gallery: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+};
+const wsIcon = (k, s = 17) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WS_ICON[k]}</svg>`;
+function vWorkspace() {
+  const d = UI.dash || (UI.dash = { who: S.sub && !S.sub.trial ? 'admin' : 'none', opt: 'all', menu: true });
+  const email = S.user?.email || 'lead@studio.kr';
+  const name = (S.user?.name || email.split('@')[0]);
+  const real = S.sub && !S.sub.trial;
+  const seats = plan()?.seats || SEAT.def;
+  const credits = real ? balance() : seats * SEAT.credits;
+  const total = seats * SEAT.credits;
+  const next = real ? new Date(S.sub.next) : addMonths(new Date(), 1);
+  const team = S.team?.name || '스튜디오 모션랩';
+  const sub = d.who !== 'none';
+  const admin = d.who === 'admin' || d.who === 'fail';
+  const fail = d.who === 'fail';
+  const on = (k) => k !== 'c';
+  const pct = Math.max(0, Math.min(100, Math.round((credits / total) * 100)));
+  const seg = (act, cur, items) => `<span class="ws-seg">${items.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${t}</button>`).join('')}</span>`;
+  const tag = () => '';
+  const nav = (icon, label, extra = '', active = false) => `<button class="ws-nav ${active ? 'on' : ''}">${wsIcon(icon)}<span class="ws-nav-b"><span>${label}</span>${extra}</span></button>`;
+
+  const banner = !sub
+    ? `<div class="ws-banner"><div><b>팀 플랜으로 시작해 보세요</b><span>시트당 월 55,000원(VAT 포함) · 시트마다 매월 40,000C · 2시트부터</span></div><button class="ws-btn dark" data-go="pricing">요금제 보기</button></div>`
+    : fail
+      ? `<div class="ws-banner warn"><div><b>구독 결제에 실패했어요</b><span>${ymd(addDays(new Date(), 7))}까지 다시 결제를 시도해요. 그동안 AI 생성은 멈추고, 결과물과 스토리지는 그대로 볼 수 있어요.</span></div><button class="ws-btn dark" data-go="credits">결제수단 바꾸기</button></div>`
+      : '';
+
+  const menu = d.menu ? `<div class="ws-menu" role="menu">
+      <div class="ws-menu-h"><span class="ws-av dark">${esc(name.charAt(0).toUpperCase())}</span><span>${esc(email)}</span></div>
+      <div class="ws-menu-div"></div>
+      <div class="ws-menu-row"><span>소속</span><span>${sub ? `${esc(team)}<small>팀 · ${seats}시트</small>` : '개인<small>팀 없음</small>'}</span></div>
+      ${sub ? `<div class="ws-menu-row"><span>크레딧</span><span><em><small>잔액</small><b>${fmt(credits)}C</b></em><em><small>이번 달 사용</small><b>${fmt(total - credits)}C</b></em>
+        ${on('a') && admin ? `<button class="ws-menu-link" data-go="charge">충전하기</button>` : ''}</span></div>
+      <div class="ws-menu-row"><span>권한</span><span>${admin ? '어드민' : '구성원'}</span></div>` : ''}
+      <div class="ws-menu-div"></div>
+      ${on('a') ? (sub ? (admin ? `<button class="ws-menu-item new" data-go="credits">결제 관리 ${tag('A')}<small>구독 · 결제 내역 · 해지</small></button><button class="ws-menu-item new" data-go="seats">구성원 · 시트 관리 ${tag('A')}</button>` : `<div class="ws-menu-note">${tag('A')} 충전·시트 변경·해지는 어드민만 할 수 있어요.</div>`) : `<button class="ws-menu-item new" data-go="pricing">요금제 보기 ${tag('A')}</button>`) : ''}
+      <button class="ws-menu-item">대시보드</button>
+      <button class="ws-menu-item">로그아웃</button>
+    </div>` : '';
+
+  return `<div class="ws">
+    <nav class="ws-top">
+      <a href="#/workspace" class="ws-logo"><img src="tabto-wordmark-black.png" alt="TabTo"></a>
+      <div class="ws-top-r">
+        <label class="ws-search">${wsIcon('search', 16)}<input type="text" placeholder="워크플로우 검색"></label>
+        <span class="ws-links"><a>릴리즈 노트</a><a>튜토리얼</a></span>
+        <span class="ws-lang">KO ▾</span>
+        ${on('c') && sub ? `<button class="ws-chip ${fail ? 'warn' : ''}" data-go="${admin ? 'credits' : 'workspace'}" title="팀 크레딧">${fmt(credits)}C ${tag('C')}</button>` : ''}
+        <span class="ws-user"><button class="ws-trigger" data-act="dash-menu"><span class="ws-av">${esc(name.charAt(0).toUpperCase())}</span><span>${esc(name)}</span><i>▾</i></button>${menu}</span>
+      </div>
+    </nav>
+    <div class="ws-shell">
+      <aside class="ws-side">
+        <button class="ws-create">${wsIcon('plus', 15)} 새로 만들기</button>
+        <div class="ws-sec">작업공간</div>
+        ${nav('files', '내 파일', '', true)}${nav('projects', '프로젝트')}${nav('star', '즐겨찾기')}
+        ${nav('assets', '에셋', `<span class="ws-prog"><small>2.1GB / ${sub ? seats * SEAT.storageGb : 20}GB</small><i><b style="width:${sub ? 5 : 10}%"></b></i></span>`)}
+        ${nav('apps', '앱')}
+        <div class="ws-sec">크리에이터</div>
+        ${nav('gallery', '갤러리')}
+        <div class="ws-sec">커뮤니티</div>
+        ${nav('chat', '디스코드')}
+        ${on('b') ? (sub ? `<div class="ws-credit ${fail ? 'warn' : ''}">
+          <div class="ws-credit-h"><span>팀 크레딧 ${tag('B')}</span><b>${fmt(credits)}C</b></div>
+          <i><b style="width:${pct}%"></b></i>
+          <small>${fail ? '결제 실패 · 생성 일시 중지' : `구독 ${fmt(total)}C 중 · ${ymd(addDays(next, -1))}까지`}</small>
+          ${admin ? `<div class="ws-credit-a"><button class="ws-btn dark sm" data-go="charge">충전</button><button class="ws-btn sm" data-go="credits">결제 관리</button></div>` : `<small class="ws-credit-n">충전은 어드민에게 요청하세요</small>`}
+        </div>` : `<div class="ws-credit"><div class="ws-credit-h"><span>플랜 ${tag('B')}</span><b>없음</b></div><small>팀 플랜을 시작하면 매월 크레딧이 들어와요.</small><div class="ws-credit-a"><button class="ws-btn dark sm" data-go="pricing">요금제 보기</button></div></div>`) : ''}
+      </aside>
+      <main class="ws-main">
+        <div class="ws-ctl">
+          <b>검토용 스위치</b>
+          <span>보는 사람 ${seg('dash-who', d.who, [['none', '구독 전'], ['admin', '어드민'], ['member', '구성원'], ['fail', '결제 실패']])}</span>
+        </div>
+        ${banner}
+        <div class="ws-head"><h1>작업공간</h1><p>워크플로우와 에셋을 관리하세요</p></div>
+        <div class="ws-h2">TabTo AI 튜토리얼</div>
+        <div class="ws-tut">${['TabTo AI 시작하기', '멀티뷰 및 3D 메쉬', '객체 제거', '사운드 생성', '영상 업스케일'].map((t, i) => `<div class="ws-tut-c t${i}"><span>${t}</span></div>`).join('')}</div>
+        <div class="ws-h2">내 파일 <span class="ws-filter">전체 워크플로우 ▾</span></div>
+        <div class="ws-files">${['브랜드 필름 컷 구성', '제품 360 턴테이블', '인트로 모션 v3'].map((t, i) => `<div class="ws-file"><div class="ws-thumb f${i}"></div><b>${t}</b><small>${['2시간 전', '어제', '3일 전'][i]}</small></div>`).join('')}</div>
+        <div class="mt24">${memo(`<b>진입-02 · 결정 (12/8)</b> 로그인한 사람이 요금·결제로 가는 길은 두 곳이에요.<br><b>사이드바 카드</b> 왼쪽 아래에 팀 크레딧 잔액·유효 날짜와 “충전”, “결제 관리”를 늘 보여 줘요. 에셋 항목의 용량 막대와 같은 모양이에요.<br><b>사용자 메뉴</b> 크레딧 줄 옆에 “충전하기”, 아래에 “결제 관리”, “구성원 · 시트 관리”를 넣어요. 실서비스 CSS에 이 자리용 링크 스타일(l02-user-menu-link)이 이미 있어요.<br>상단 바에 잔액만 두는 안은 사이드바 카드와 역할이 겹쳐서 뺐어요.<br><b>누가 무엇을 보나</b> 결제·충전·시트 변경·해지는 어드민만 할 수 있어서(약관 제6조 ⑤) 구성원에게는 잔액만 보이고 버튼은 없어요. 구독 전에는 “요금제 보기”만 보여요.<br><b>결제 실패</b> 정책 제3조 ③의 7일 유예기간 안내를 화면 위 띠로 넣었어요. 유예기간에는 AI 생성이 멈추고 결과물·스토리지 조회는 돼요.<br><b>코드</b> 지금 실서비스 대시보드에는 요금·결제로 가는 길이 없어요. 결제 페이지(/billing/workspace/…)는 운영자가 복사해 주는 주소로만 들어가요. 본문(튜토리얼·내 파일)은 자리만 흉내 낸 것이고 상단 바·사이드바·사용자 메뉴는 실서비스 값을 따랐어요.`)}</div>
+      </main>
+    </div>
+  </div>`;
+}
+
 /* ───────── 약관 · 정책 (최종안 본문은 legal.js) ───────── */
 const LG_TABS = [['terms', '서비스 이용약관'], ['refund', '유료서비스·환불 정책'], ['privacy', '개인정보 처리방침'], ['providers', 'AI 모델사 이용약관 안내'], ['legal-checks', '게시 전 확인 항목']];
 const LG_NOTE = {
@@ -1143,7 +1241,7 @@ function vLegalChecks() { return vLegal('checks'); }
 /* ───────── 라우팅 · 공통 렌더 ───────── */
 const ROUTES = {
   home: [vHome, 0], pricing: [vPricing, 1], signup: [vSignup, 2], activate: [vActivate, 3], team: [vTeam, 4], checkout: [vCheckout, 5],
-  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
+  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], workspace: [vWorkspace, 0], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
   enterprise: [vEnterprise, 2], 'ent-quote': [vEntQuote, 3], 'ent-invoice': [vEntInvoice, 4],
 };
 let lastRoute = null;
@@ -1164,7 +1262,7 @@ function render() {
 }
 function renderHeader() {
   $('#hdr-r').innerHTML = S.user
-    ? `<span class="muted small" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.user.email)}</span><button class="btn btn-w btn-sm" data-go="credits">${fmt(balance())}C</button>`
+    ? `<a class="tt-link" href="#/workspace">작업공간</a><span class="muted small" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.user.email)}</span><button class="btn btn-w btn-sm" data-go="credits">${fmt(balance())}C</button>`
     : `<a class="tt-link" href="#/signup">로그인</a><button class="tt-cta" data-go="pricing">워크스페이스 시작</button>`;
 }
 function renderSim() {
@@ -1208,6 +1306,9 @@ function jump(n) {
 
 /* ───────── 이벤트 ───────── */
 const ACT = {
+  'dash-who'(el) { UI.dash.who = el.dataset.v; render(); },
+  'dash-opt'(el) { UI.dash.opt = el.dataset.v; render(); },
+  'dash-menu'() { UI.dash.menu = !UI.dash.menu; render(); },
   'lg-jump'(el) { document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   persona(el) { if (S.persona === el.dataset.v) return; resetPurchase(el.dataset.v); render(); },
   pick(el) {

@@ -292,7 +292,7 @@ function vSignup() {
         <b>이전받는 자·국가·연락처</b> 처리방침 제10항 표를 그대로 표시
       </div>
       <div class="au-row"><label><input type="checkbox" id="c-mkt"><span><em class="o">[선택]</em> 마케팅 정보 수신에 동의합니다</span></label></div>
-      <a class="au-guide" href="https://tabto.ai/privacy" target="_blank" rel="noopener">개인정보 처리방침 보기</a>
+      <a class="au-guide" href="#/privacy" target="_blank">개인정보 처리방침 보기</a>
       <div class="au-err">${e.consent || ''}</div>
     </div>
     <button class="au-submit" data-act="signup">계정 만들기</button>
@@ -1068,63 +1068,65 @@ function completeEnt() {
   save();
 }
 
-/* ───────── 약관 · 환불 초안 ───────── */
-function vTerms() {
-  return `<section class="sec mid legal">
-    <div class="eyebrow">LEGAL · 초안</div>
-    <h1 class="h2 mt8">이용약관 (개인·팀) — 바꿔야 할 곳</h1>
-    <p class="lead">법무 검토 전 정리용이에요. <span class="draft">주황 표시</span>는 결정이나 확인이 필요한 부분이에요.</p>
-    <h3>현행 기업용 약관과 충돌하는 문구</h3>
-    <table class="cmp"><tr><th style="width:34%">현행 (기업용)</th><th>개인·팀 플랜에 필요한 내용</th></tr>
-      <tr><td>“카드 자동결제를 제공하지 않습니다” · 계좌이체 선납</td><td>신용카드 정기결제(구독), 카드·간편결제·계좌이체 단건 결제(충전)</td></tr>
-      <tr><td>“구독은 자동으로 갱신되지 않습니다”</td><td>해지 전까지 매월 자동 갱신, 다음 결제일 전 해지 가능</td></tr>
-      <tr><td>구독 크레딧 유효기간 기본 6개월</td><td>구독 크레딧은 다음 결제일에 소멸(이월 불가), 충전 크레딧은 6개월</td></tr>
-      <tr><td>사업자 대상 · 전자상거래법 소비자 규정 적용 제외</td><td>개인·프리랜서도 가입 → <span class="draft">소비자 보호 규정 적용 범위 확인</span></td></tr>
-      <tr><td>가입 약관 “business-only service”</td><td>개인·팀 이용약관으로 교체</td></tr>
-    </table>
-    <h3>상품별 조항</h3>
-    <ul>
-      <li>출시 순서 (사업계획 ${PLAN_VER}): 팀 2027년 1월 · 개인 <span class="draft">${PERSONAL_LAUNCH}</span> → 1차 약관은 팀 조항 중심, 개인 조항은 출시 전 추가 가능</li>
-      <li>개인 구독: Personal Basic 29,000원 / Plus 79,000원 (VAT 포함), 월 크레딧 20,000C / 70,000C</li>
-      <li>팀 구독 (12/1 가격 변경): <span class="draft">1인권 월 50,000원 (VAT 별도, 결제 55,000원) · 1~30인 · 1인당 매월 40,000C 포함 (팀 공용, 다음 결제일 소멸) · 31명 이상은 엔터프라이즈 계약</span></li>
-      <li>시트 변경: <span class="draft">추가는 즉시 일할 결제 + 크레딧 일할 지급 / 감소는 다음 결제일부터 적용, 이번 기간 환불 없음</span></li>
-      <li>충전: 1C = 1원 (VAT 별도), 유효기간 <span class="draft">6개월 (경영관리본부 승인 전 검토안 · 대안: 기본 3개월 + 기업 계약 6개월)</span>, 팀 구독 중에만 충전 · 개인은 Basic·Plus 구독 중에만 충전</li>
-      <li>연 단위 결제 없음 (토스 빌링 조건)</li>
-      <li>무료 체험: <span class="draft">5,000C · 14일 검토 중 · 자동 유료 전환 여부 미정</span></li>
-    </ul>
-    <h3>결제 수단</h3>
-    <ul><li>구독: 신용카드 정기결제 (토스페이먼츠 빌링)</li><li>충전: 신용·체크카드, 토스페이·카카오페이·네이버페이·페이코, 퀵계좌이체·뱅크페이 (가상계좌 불가)</li><li>카드사별 환금성 결제 한도와 추가 인증이 적용될 수 있음</li></ul>
+/* ───────── 약관 · 정책 (최종안 본문은 legal.js) ───────── */
+const LG_TABS = [['terms', '서비스 이용약관'], ['refund', '유료서비스·환불 정책'], ['privacy', '개인정보 처리방침'], ['providers', 'AI 모델사 이용약관 안내'], ['legal-checks', '게시 전 확인 항목']];
+const LG_NOTE = {
+  terms: ['제17조 2항만 번호를 손으로 적었고 "이용자", "본 약관"처럼 다른 조항과 말투가 달라요. 붙여 넣은 문장으로 보여 정책 담당 확인이 필요해요.', '제1조의 판매 법인 상호, 부칙의 시행일(2027년 1월 OO일)은 게시 전에 채워야 해요.'],
+  refund: ['결제 화면 요약(결제-09)은 여기서 굵게 표시된 조항을 그대로 옮긴 거예요: 제3조 1항, 제5조 2항, 제7조 1·2항, 제10조 1항.', '노란 표시 5곳(제6조 5항, 제7조 1항, 제10조 1항·2항, 부칙 시행일)은 게시 전 확인이 끝나야 해요.', '토스페이먼츠 심사에 내는 "취소·환불 정책" 링크가 이 페이지예요.'],
+  privacy: ['실서비스 tabto.ai/privacy 는 아직 옛 방침이에요. 이 페이지가 바뀔 내용이에요.', '시행일(2026년 ○월 ○일), 본인인증기관 업체명, 제8항의 대괄호 문장은 아직 비어 있어요.', '맨 아래 별첨이 가입 화면 동의 문구예요. 프로토타입 가입 화면이 이 문구를 따라요.'],
+  providers: ['이용약관 제13조가 가리키는 페이지예요. 실서비스에는 아직 없어서 새로 만들어야 해요.', '모델사가 늘거나 바뀌면 처리방침 제10항의 "이전받는 자" 목록과 같이 고쳐야 해요.'],
+};
+const lgRuns = (rs) => rs.map(([t, f]) => {
+  let x = esc(t).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  if (f & 1) x = `<b>${x}</b>`;
+  if (f & 2) x = `<mark>${x}</mark>`;
+  return x;
+}).join('');
+function lgBody(doc) {
+  let h = '', open = false;
+  const close = () => { if (open) { h += '</ol>'; open = false; } };
+  doc.blocks.forEach((b) => {
+    if (b.t === 'li') { if (!open) { h += '<ol>'; open = true; } h += `<li value="${b.n}">${lgRuns(b.r)}</li>`; return; }
+    close();
+    if (b.t === 'ch') h += `<h2>${esc(b.x)}</h2>`;
+    else if (b.t === 'art') h += `<h3 id="lg-${b.id}">${esc(b.x)}</h3>`;
+    else if (b.t === 'p') h += `<p>${lgRuns(b.r)}</p>`;
+    else if (b.t === 'tbl') h += `<table class="lg-tbl"><thead><tr>${b.rows[0].map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  });
+  close();
+  return h;
+}
+function vLegal(key) {
+  const doc = window.LEGAL?.docs?.[key];
+  if (!doc) return `<section class="sec mid lg"><div class="lg-card"><p>약관 본문 파일(legal.js)을 불러오지 못했어요.</p></div></section>`;
+  const arts = doc.blocks.filter((b) => b.t === 'art');
+  const checks = key === 'legal-checks' || key === 'checks';
+  const marks = doc.blocks.reduce((n, b) => n + ((b.r || []).some((r) => r[1] & 2) ? 1 : 0), 0);
+  return `<section class="sec lg">
+    <div class="lg-top">
+      <div class="eyebrow">LEGAL · 최종안 2026-12-03</div>
+      <h1>${esc(doc.title)}</h1>
+      <nav class="lg-tabs">${LG_TABS.map(([r, t]) => `<a href="#/${r}" class="${(r === 'legal-checks' ? 'checks' : r) === key ? 'on' : ''}">${t}</a>`).join('')}</nav>
+    </div>
+    <div class="lg-card">
+      ${checks ? `<p class="lg-lead">최종안 문서 맨 뒤에 붙은 표예요. 사용자에게 보이는 페이지가 아니고, 게시 전에 누가 무엇을 확정해야 하는지 모아 둔 목록이에요.</p>`
+        : `<div class="lg-legend"><span><b>굵은 글씨</b> 중요 조항 — 결제 화면에도 요약해 보여 줘요</span>${marks ? `<span><mark>노란 표시</mark> 게시 전 확인이 필요한 곳 ${marks}군데</span>` : ''}</div>`}
+      ${arts.length > 3 ? `<div class="lg-toc">${arts.map((b) => `<button data-act="lg-jump" data-id="lg-${b.id}">${esc(b.x.replace(/ \(.*$/, '').replace(/^(\d+)\. /, '$1. '))}<i>${esc((b.x.match(/\((.*)\)$/) || [])[1] || '')}</i></button>`).join('')}</div>` : ''}
+      <article class="lg-doc">${lgBody(doc)}</article>
+    </div>
+    ${LG_NOTE[key] ? memo(`<ul>${LG_NOTE[key].map((x) => `<li>${x}</li>`).join('')}</ul><span class="tiny">본문은 최종안 docx(2026-12-03)에서 그대로 뽑았어요. 문구를 고치려면 docx를 고친 뒤 다시 만들어요.</span>`) : ''}
   </section>`;
 }
-function vRefund() {
-  return `<section class="sec mid legal">
-    <div class="eyebrow">LEGAL · 초안</div>
-    <h1 class="h2 mt8">환불 및 취소 정책 (개인·팀) — 결정할 것</h1>
-    <p class="lead">아래 내용은 확정된 정책이 아니라 결정해야 할 항목 목록이에요.</p>
-    <h3>구독 (빌링)</h3>
-    <ul>
-      <li>해지: 다음 결제일 전까지 언제든 해지 · 남은 기간까지 이용</li>
-      <li>결제 직후 취소: <span class="draft">결제 후 며칠 이내, 크레딧 사용 전이면 전액 환불할지</span></li>
-      <li>중도 해지 환불: <span class="draft">일할 계산할지, 남은 기간은 환불 없이 이용만 할지</span> (현행 기업용: 일할 환불 없음)</li>
-      <li>구독 크레딧: 다음 결제일에 소멸 · 해지해도 결제 주기 끝까지 사용</li>
-      <li>팀 시트 감소: <span class="draft">다음 결제일부터 적용 · 이번 기간 차액 환불 없음 (확정 필요)</span> · 시트 추가 일할 결제분의 취소 기준도 정해야 해요</li>
-    </ul>
-    <h3>충전 크레딧 (환금성)</h3>
-    <ul>
-      <li>유효기간 6개월 · 지나면 소멸</li>
-      <li>미사용 충전 크레딧 환불: <span class="draft">기간 · 수수료 · 보너스 크레딧 제외 기준</span></li>
-      <li>외부 AI 모델에 제출돼 비용이 발생한 크레딧은 환불 제외 (현행 기업용과 동일)</li>
-      <li>시스템 오류로 잘못 차감된 크레딧은 복구 (현행 기업용과 동일)</li>
-    </ul>
-    <h3>참고 · 다른 서비스</h3>
-    <p>힉스필드: 첫 구매 후 7일 이내 · 크레딧 미사용 시 환불, 수수료 최대 6%, 갱신 결제는 환불 불가 (공식 헬프센터 기준).</p>
-  </section>`;
-}
+function vTerms() { return vLegal('terms'); }
+function vRefund() { return vLegal('refund'); }
+function vPrivacy() { return vLegal('privacy'); }
+function vProviders() { return vLegal('providers'); }
+function vLegalChecks() { return vLegal('checks'); }
 
 /* ───────── 라우팅 · 공통 렌더 ───────── */
 const ROUTES = {
   home: [vHome, 0], pricing: [vPricing, 1], signup: [vSignup, 2], activate: [vActivate, 3], team: [vTeam, 4], checkout: [vCheckout, 5],
-  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], terms: [vTerms, 0], refund: [vRefund, 0],
+  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
   enterprise: [vEnterprise, 2], 'ent-quote': [vEntQuote, 3], 'ent-invoice': [vEntInvoice, 4],
 };
 let lastRoute = null;
@@ -1189,6 +1191,7 @@ function jump(n) {
 
 /* ───────── 이벤트 ───────── */
 const ACT = {
+  'lg-jump'(el) { document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   persona(el) { if (S.persona === el.dataset.v) return; resetPurchase(el.dataset.v); render(); },
   pick(el) {
     S.plan = el.dataset.id; save();

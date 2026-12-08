@@ -201,3 +201,44 @@ body[data-route=checkout] .paper .stepper { border-radius: 13px; background: var
 body[data-route=subscribed] .panel { background: var(--tt-field); border: 1px solid var(--tt-border); border-radius: 13px; padding: 8px 18px; }
 body[data-route=activate] .memo, body[data-route=team] .memo, body[data-route=checkout] .memo, body[data-route=subscribed] .memo { color: #854d0e; background: #fef9c3; border-color: #eab308; }
 body[data-route=activate] .memo b, body[data-route=team] .memo b, body[data-route=checkout] .memo b, body[data-route=subscribed] .memo b { color: #a16207; }
+
+/* ───────── 약관 페이지 (12/8) — 어두운 배경 · 흰 카드, 결제 흐름과 같은 톤 ───────── */
+body[data-route="terms"], body[data-route="refund"], body[data-route="privacy"], body[data-route="providers"], body[data-route="legal-checks"] {
+  background: radial-gradient(900px 420px at 50% -80px, rgba(243, 77, 27, .16), transparent 70%), var(--lg-ink, #0a0a0b);
+}
+.lg { max-width: 920px; margin: 0 auto; padding: 56px 20px 80px; font-family: var(--tt-sans); }
+.lg-top .eyebrow { color: #ff8a5b; letter-spacing: .08em; font-size: 12px; }
+.lg-top h1 { color: #fff; font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 10px 0 22px; }
+.lg-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.lg-tabs a { padding: 8px 14px; border-radius: 999px; font-size: 13px; color: rgba(255, 255, 255, .72); border: 1px solid rgba(255, 255, 255, .16); text-decoration: none; }
+.lg-tabs a:hover { color: #fff; border-color: rgba(255, 255, 255, .4); }
+.lg-tabs a.on { background: #fff; color: #18181b; border-color: #fff; font-weight: 600; }
+.lg-card { background: #fff; border-radius: 7px; padding: 36px 44px 44px; color: var(--tt-title, #202020); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.lg-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; color: var(--tt-muted, #7b746f); padding-bottom: 18px; border-bottom: 1px solid var(--tt-border, #e4e5ec); }
+.lg-legend b { color: var(--tt-title, #202020); margin-right: 6px; }
+.lg-legend mark, .lg-doc mark { background: #fff1a8; color: inherit; padding: 1px 2px; border-radius: 2px; }
+.lg-legend mark { margin-right: 6px; }
+.lg-lead { font-size: 14px; color: var(--tt-label, #4f4844); margin: 0 0 18px; }
+.lg-toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 14px; padding: 18px 0; border-bottom: 1px solid var(--tt-border, #e4e5ec); }
+.lg-toc button { all: unset; cursor: pointer; font-size: 13px; color: var(--tt-title, #202020); padding: 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-toc button i { font-style: normal; color: var(--tt-muted, #7b746f); margin-left: 6px; }
+.lg-toc button:hover { color: var(--tt-brand, #f34d1b); }
+.lg-doc { font-size: 15px; line-height: 1.75; }
+.lg-doc h2 { font-size: 13px; font-weight: 600; color: var(--tt-brand, #f34d1b); letter-spacing: .02em; margin: 40px 0 0; }
+.lg-doc h3 { font-size: 17px; font-weight: 700; color: var(--tt-title, #202020); margin: 30px 0 10px; scroll-margin-top: 96px; }
+.lg-doc h2 + h3 { margin-top: 10px; }
+.lg-doc p, .lg-doc li { color: var(--tt-label, #4f4844); font-size: 15px; margin: 0 0 8px; }
+.lg-doc ol { margin: 0; padding-left: 22px; }
+.lg-doc li::marker { color: var(--tt-muted, #7b746f); font-variant-numeric: tabular-nums; }
+.lg-doc b { color: var(--tt-title, #202020); font-weight: 700; }
+.lg-doc a { color: var(--tt-brand, #f34d1b); word-break: break-all; }
+.lg-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lg-tbl th, .lg-tbl td { text-align: left; vertical-align: top; padding: 11px 12px; border-bottom: 1px solid var(--tt-border, #e4e5ec); color: var(--tt-label, #4f4844); }
+.lg-tbl th { font-size: 12px; font-weight: 600; color: var(--tt-muted, #7b746f); }
+.lg-tbl td:first-child { white-space: nowrap; color: var(--tt-title, #202020); font-weight: 600; }
+.lg-tbl td:last-child { white-space: nowrap; }
+@media (max-width: 640px) {
+  .lg-card { padding: 24px 20px 28px; }
+  .lg-top h1 { font-size: 26px; }
+  .lg-tbl td:first-child { white-space: normal; }
+}

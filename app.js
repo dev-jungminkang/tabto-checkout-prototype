@@ -93,6 +93,16 @@ function plan() {
   return p.id === 'team' ? { ...p, ...seatPrice(curSeats()), seats: curSeats() } : p;
 }
 const isTeam = () => S.persona === 't';
+/* 이메일 인증이 끝난 사람이 다음에 갈 곳. 활성화 안내 화면을 거치지 않는다 (12/8) */
+function afterVerify() {
+  const p = plan();
+  if (isEnt()) return 'enterprise';
+  if (!p) return 'workspace';
+  if (p.id === 'free') return 'activate';
+  S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save();
+  if (S.sub && !S.sub.trial) return 'workspace';
+  return isTeam() ? (S.team ? 'checkout' : 'team') : 'checkout';
+}
 const isEnt = () => S.persona === 'e';
 const balance = () => S.grants.filter((g) => g.left > 0 && !g.hold && new Date(g.exp) > new Date()).reduce((a, g) => a + g.left, 0);
 
@@ -305,6 +315,7 @@ function vSignup() {
       <div class="au-err">${e.consent || ''}</div>
     </div>
     <button class="au-submit" data-act="signup">계정 만들기</button>
+    <button class="au-ghost" data-act="signup-demo">예시 계정으로 넘어가기 (시뮬레이션)</button>
     <p class="au-foot">이미 계정이 있나요? <a href="#/login">로그인</a></p><p class="au-foot" style="margin-top:6px">팀에 초대받았나요? <a href="#/join">팀에 합류하기</a></p>`,
     memo('<b>가입-01 · 결정</b> 동의 항목을 처리방침 별첨 문구대로 바꿨어요. 실서비스의 “이용약관 동의 (사업자 전용 서비스)”와 “개인정보 수집·이용 동의”는 빠지고, <b>국외 이전 동의 [필수]</b>와 처리방침 안내 링크가 들어가요. 설명 문구의 VideoGenFlow는 TabTo로 바꿨어요. 화면 모양·폼·이메일 인증은 기존 기능 그대로예요.'));
 }
@@ -412,6 +423,7 @@ function vTeam() {
       <b>팀을 만든 사람이 어드민이 돼요.</b> 어드민은 구독 결제, 구성원 승인·교체, 시트 변경, 구독 해지와 환불 신청을 맡아요. 어드민은 구성원 전체의 프로젝트와 스토리지, 구성원별 크레딧 사용 내역을 볼 수 있어요.
     </div>
     <button class="btn btn-grad btn-block mt24" data-act="team">팀 만들고 계속</button>
+    <button class="pg-demo" data-act="team-demo">예시 팀 이름으로 채우기 (시뮬레이션)</button>
     <div class="mt16">${memo('<b>UX-01 · 반영 (12/8)</b> “계정이 활성화됐어요” 화면을 없애고 위쪽 한 줄로 합쳤어요. 단계는 계정 · 팀 · 결제 세 개예요. 약관 제5조 ①의 가입 승낙을 알리는 자리는 이 줄이에요.<br><b>가입-02 · 미결</b> 지금 코드는 가입 → 이메일 인증 → <b>승인 대기</b> → 운영자 승인이에요. 이 화면은 “이메일 인증만으로 바로 사용”을 가정했어요.<br><b>코드-개발 필요</b> 지금은 운영자(super_admin)만 팀을 만들 수 있어요. 가입자가 직접 만드는 기능과 <b>시트 수만큼 인원 제한</b>은 새로 개발해야 해요.<br><b>어드민 안내 칸</b>은 약관 제2조(어드민 정의), 제6조 ⑤, 제12조 ①(프로젝트·스토리지 열람, 굵은 글씨 조항)을 팀 개설 시점에 알리는 자리예요. 구성원이 팀에 가입할 때도 같은 내용을 보여 줘야 해요.<br><b>어드민-01 · 미결</b> 복수 어드민 지정은 결제 후 팀 관리 화면에서 다뤄요.')}</div>
   </div></div>`;
 }
@@ -510,14 +522,16 @@ function mBilling() {
       <div class="field"><label id="idlab">생년월일 6자리</label><input class="inp" id="idn" inputmode="numeric" maxlength="10" placeholder="YYMMDD"></div>
       <label class="chk small"><input type="checkbox" id="pg-agree"> [필수] 결제대행 서비스 이용약관 · 정기결제 동의</label>
       <div class="err">${e.card || ''}</div>
-      <button class="pg-btn mt16" data-act="bill-1">다음</button>`;
+      <button class="pg-btn mt16" data-act="bill-1">다음</button>
+      <button class="pg-demo" data-act="bill-demo" data-s="1">입력 없이 다음으로 (시뮬레이션)</button>`;
   } else if (st === 2) {
     body = `<h3>본인 정보를<br>입력해 주세요</h3><p class="muted small">카드 소유자 확인을 위해 필요해요.</p>
       <div class="field mt16"><label>이름</label><input class="inp" id="nm" value="${esc(S.user?.name || '')}"></div>
       <div class="field"><label>휴대폰 번호</label><div class="row"><input class="inp" id="ph" inputmode="numeric" placeholder="01012345678"><button class="pg-btn gray" style="width:140px;height:46px;font-size:14px" data-act="send-code">인증번호 받기</button></div></div>
       <div class="field"><label>인증번호</label><input class="inp" id="code" inputmode="numeric" maxlength="6" placeholder="6자리 (아무 숫자)"></div>
       <div class="err">${e.auth || ''}</div>
-      <button class="pg-btn mt8" data-act="bill-2">카드 등록하고 결제하기</button>`;
+      <button class="pg-btn mt8" data-act="bill-2">카드 등록하고 결제하기</button>
+      <button class="pg-demo" data-act="bill-demo" data-s="2">입력 없이 결제 완료로 (시뮬레이션)</button>`;
   } else if (st === 3) {
     body = `<h3>처리 중이에요</h3><p class="muted small">카드 등록 → 빌링키 발급 → 첫 결제</p><div class="spin"></div>`;
   } else {
@@ -1117,6 +1131,7 @@ function vEnterprise() {
       <div class="err">${er.consent || ''}</div>
     </div>
     <button class="btn btn-grad btn-block" data-act="ent-submit">문의 보내기</button>
+    <button class="pg-demo" data-act="ent-demo" data-s="1">예시로 채우기 (시뮬레이션)</button>
     <div class="mt16">${memo('<b>지금 사이트</b>에도 기업 서비스 문의 페이지(tabto.ai/contact)가 있어요. 이 단계는 그 페이지를 그대로 써도 돼요.')}</div>
   </div></div>`;
 }
@@ -1152,6 +1167,7 @@ function vEntQuote() {
       <div class="err">${er.consent || ''}</div>
     </div>
     <button class="btn btn-grad btn-block" data-act="ent-confirm">견적 확정하고 청구서 받기</button>
+    <button class="pg-demo" data-act="ent-demo" data-s="2">예시로 채우기 (시뮬레이션)</button>
     <div class="mt16">${memo(`${e.amount ? '500만 · 1,000만 원 견적은 300만 원 조건(+10%)을 그대로 적용한 <b>예시</b>예요. ' : ''}현행 조건 “300만 원 → 330만 C”의 <b>300만 원이 공급가인지 VAT 포함인지</b> 확인이 필요해요. 여기서는 공급가로 계산했어요. 동의 항목은 지금 tabto.ai에 있는 기업용 약관 3종이에요.`)}</div>
   </div></div>`;
 }
@@ -1335,7 +1351,7 @@ function vWorkspace() {
       <div class="ws-menu-div"></div>
       ${on('a') ? (sub ? (admin ? `<button class="ws-menu-item new" data-go="credits">결제 관리 ${tag('A')}<small>구독 · 결제 내역 · 해지</small></button><button class="ws-menu-item new" data-go="seats">구성원 · 시트 관리 ${tag('A')}</button>` : `<div class="ws-menu-note">${tag('A')} 충전·시트 변경·해지는 어드민만 할 수 있어요.</div>`) : `<button class="ws-menu-item new" data-go="pricing">요금제 보기 ${tag('A')}</button>`) : ''}
       <button class="ws-menu-item">대시보드</button>
-      <button class="ws-menu-item">로그아웃</button>
+      <button class="ws-menu-item" data-act="logout">로그아웃</button>
     </div>` : '';
 
   return `<div class="ws">
@@ -1462,7 +1478,7 @@ function render() {
   if (r !== lastRoute) { window.scrollTo(0, 0); lastRoute = r; }
 }
 function renderHeader() {
-  $('#hdr-r').innerHTML = S.user
+  $('#hdr-r').innerHTML = S.user && S.verified
     ? `<a class="tt-link" href="#/workspace">작업공간</a><span class="muted small" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.user.email)}</span><button class="btn btn-w btn-sm" data-go="credits">${fmt(balance())}C</button>`
     : `<a class="tt-link" href="#/login">로그인</a><button class="tt-cta" data-go="pricing">워크스페이스 시작</button>`;
 }
@@ -1538,8 +1554,9 @@ const ACT = {
   persona(el) { if (S.persona === el.dataset.v) return; resetPurchase(el.dataset.v); render(); },
   pick(el) {
     S.plan = el.dataset.id; save();
-    if (!S.user || !S.verified) { UI.signupPhase = 'form'; go('signup'); } else go('activate');
+    if (!S.user || !S.verified) { UI.signupPhase = 'form'; go('signup'); } else go(afterVerify());
   },
+  'signup-demo'() { S.user = { email: isTeam() ? 'lead@studio.kr' : 'creator@example.com', name: '홍길동' }; S.verified = false; save(); UI.errs = {}; UI.signupPhase = 'verify'; render(); },
   'consent-all'(el) { document.querySelectorAll('.consent input[type=checkbox]').forEach((c) => { c.checked = el.checked; }); },
   signup() {
     const email = $('#f-email').value.trim(), pw = $('#f-pw').value, pw2 = $('#f-pw2').value, name = $('#f-name').value.trim();
@@ -1554,7 +1571,8 @@ const ACT = {
     UI.signupPhase = 'verify'; render();
   },
   resend() { toast('인증 메일을 다시 보냈어요'); },
-  verify() { S.verified = true; save(); UI.signupPhase = 'form'; go('activate'); },
+  verify() { S.verified = true; save(); UI.signupPhase = 'form'; go(afterVerify()); },
+  'team-demo'() { const i = $('#f-team'); if (i && !i.value.trim()) i.value = '스튜디오 모션랩'; },
   team() {
     const name = $('#f-team').value.trim();
     if (!name) { UI.errs = { team: '팀 이름을 입력해 주세요' }; render(); return; }
@@ -1626,6 +1644,13 @@ const ACT = {
     UI.last4 = cn.slice(-4);
     UI.modal.step = 2; render();
   },
+  /* 검토하는 사람이 카드 번호를 넣지 않고도 끝까지 볼 수 있게 한다 */
+  'bill-demo'(el) {
+    UI.errs = {};
+    if (el.dataset.s === '1') { const c = document.querySelector('input[name=ctype]:checked'); UI.ctype = c && c.value === 'c' ? 'c' : 'p'; UI.last4 = '4321'; UI.modal.step = 2; render(); return; }
+    UI.modal.step = 3; render();
+    setTimeout(() => { if (UI.modal?.type === 'billing') { UI.modal.step = 4; render(); } }, 1300);
+  },
   'send-code'() { toast('인증번호를 보냈어요 (아무 6자리나 입력)'); },
   'bill-2'() {
     const nm = $('#nm').value.trim(), ph = $('#ph').value.replace(/\D/g, ''), code = $('#code').value.trim();
@@ -1662,6 +1687,13 @@ const ACT = {
   },
   'go-ent'(el, e) { e.preventDefault(); if (!isEnt()) resetPurchase('e'); go('pricing'); },
   'ent-amount'(el) { S.ent = { ...(S.ent || {}), ...readEntForm(), amount: +el.dataset.i }; save(); render(); },
+  /* 검토용: 예시 값으로 입력칸을 채운다. 이미 적은 칸은 건드리지 않는다 */
+  'ent-demo'(el) {
+    const fill = (id, v) => { const i = $(id); if (i && !i.value.trim()) i.value = v; };
+    if (el.dataset.s === '1') { fill('#e-company', '(주)스튜디오모션'); fill('#e-biz', '123-45-67890'); fill('#e-name', '홍길동'); fill('#e-email', 'lead@studiomotion.kr'); fill('#e-phone', '02-000-0000'); }
+    else { fill('#q-type', '서비스 · 영상제작'); fill('#q-tax', 'tax@studiomotion.kr'); fill('#q-admin', 'lead@studiomotion.kr'); fill('#q-addr', '서울시 강남구'); }
+  },
+  logout() { const keep = { persona: S.persona, act: S.act }; S = { ...DEF(), ...keep }; save(); UI.modal = null; UI.errs = {}; UI.signupPhase = 'form'; toast('로그아웃했어요'); go('home'); },
   'ent-submit'() {
     const f = readEntForm();
     const errs = {};

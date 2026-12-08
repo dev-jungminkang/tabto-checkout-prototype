@@ -296,7 +296,7 @@ function vSignup() {
       <div class="au-err">${e.consent || ''}</div>
     </div>
     <button class="au-submit" data-act="signup">계정 만들기</button>
-    <p class="au-foot">이미 계정이 있나요? <a href="#/pricing">로그인</a></p>`,
+    <p class="au-foot">이미 계정이 있나요? <a href="#/pricing">로그인</a></p><p class="au-foot" style="margin-top:6px">팀에 초대받았나요? <a href="#/join">팀에 합류하기</a></p>`,
     memo('<b>가입-01 · 결정</b> 동의 항목을 처리방침 별첨 문구대로 바꿨어요. 실서비스의 “이용약관 동의 (사업자 전용 서비스)”와 “개인정보 수집·이용 동의”는 빠지고, <b>국외 이전 동의 [필수]</b>와 처리방침 안내 링크가 들어가요. 설명 문구의 VideoGenFlow는 TabTo로 바꿨어요. 화면 모양·폼·이메일 인증은 기존 기능 그대로예요.'));
 }
 
@@ -1085,6 +1085,87 @@ function completeEnt() {
   save();
 }
 
+/* ───────── 구성원 합류 (초대받은 사람의 첫 가입) — 합류-01~05 ───────── */
+function vJoin() {
+  const j = UI.join || (UI.join = { via: 'mail', st: 'form' });
+  const team = S.team?.name || '스튜디오 모션랩';
+  const admin = (S.sub && S.user?.email) || 'lead@studio.kr';
+  const seats = (S.sub && plan()?.seats) || SEAT.def;
+  const mail = j.via === 'mail';
+  const seg = (act, cur, items) => `<span class="ws-seg">${items.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${t}</button>`).join('')}</span>`;
+  const ctl = `<div class="ws-ctl jn-ctl"><b>검토용 스위치</b>
+      <span>들어온 길 ${seg('join-via', j.via, [['mail', '초대 메일'], ['code', '참여 코드']])}</span>
+      <span>상태 ${seg('join-st', j.st, [['form', '합류 전'], ['pending', '승인 대기'], ['done', '합류 완료'], ['full', '시트가 참'], ['bad', '만료·오류']])}</span></div>`;
+  const prog2 = (i) => `<ol class="prog2">${['계정', '합류'].map((g, k) => `<li class="${k < i ? 'done' : k === i ? 'on' : ''}"><i>${k < i ? '✓' : k + 1}</i>${g}</li>`).join('')}</ol>`;
+  const memoBox = memo(`<b>합류-01 · 결정(12/8)</b> <b>초대 메일이 기본, 참여 코드는 보조</b>예요. 초대 메일은 어드민이 이메일을 직접 넣었으니 그 자체를 승인으로 보고 바로 합류하고, 참여 코드는 누구나 넣을 수 있으니 어드민 승인을 기다려요. 타사도 같아요: Runway·Higgsfield·Krea는 이메일 초대, Slack·Notion·잔디·채널톡은 이메일 초대에 링크를 보조로, 네이버웍스는 링크 가입에 관리자 승인을 붙일 수 있어요. 남은 일: 약관 제6조 ②에는 “가입 신청을 승인”만 있고 “초대”라는 말이 없어서 문구를 보태야 해요. 실서비스 참여 코드는 지금 승인 없이 바로 들어와서 승인 단계 개발이 필요해요.<br>
+      <b>합류-02 · 미결</b> 초대 메일의 링크로 온 사람은 메일 인증을 다시 하지 않아요(링크를 연 것이 인증). 참여 코드로 온 사람은 메일 인증을 해요.<br>
+      <b>합류-03 · 미결</b> 어드민이 내 프로젝트·스토리지를 볼 수 있다는 것은 약관의 굵은 조항(제12조 ①)인데, 지금까지는 팀을 만드는 어드민에게만 보여 줬어요. 열람당하는 구성원에게 합류 전에 알리고 확인을 받는 자리가 여기예요.<br>
+      <b>합류-04 · 미결</b> 실서비스는 한 계정이 한 조직에만 속해요. 이미 다른 팀에 있는 계정이 초대를 받으면 어떻게 할지 정해야 해요.<br>
+      <b>합류-05 · 미결</b> 초대만 하고 아직 들어오지 않은 사람이 시트를 차지하는지 정해야 해요. 이 화면은 “차지하지 않고, 들어오는 순서대로 채운다”로 가정해서 늦게 온 사람은 “시트가 모두 찼어요”를 봐요.<br>
+      <b>구성원은 결제하지 않아요.</b> 결제·충전·시트 변경·해지는 어드민만 해요(약관 제6조 ⑤). 그래서 성년 확인(본인인증)도 구성원에게는 묻지 않아요. 가입 조건은 만 14세 이상이에요(제5조 ②).`);
+  const shell = (i, body) => `<div class="stage"><div class="paper jn">${ctl}${prog2(i)}${body}<div class="mt16">${memoBox}</div></div></div>`;
+
+  if (j.st === 'pending') return shell(1, `
+    <span class="badge b-n">승인 대기</span>
+    <h2 class="mt16">어드민의 승인을 기다리고 있어요</h2>
+    <p class="sub">${esc(team)} 팀에 가입을 신청했어요. 어드민이 승인하면 메일로 알려 드리고, 그때부터 팀 작업공간을 쓸 수 있어요.</p>
+    <div class="kv"><span>신청한 팀</span><span>${esc(team)}</span></div>
+    <div class="kv"><span>어드민</span><span>${esc(admin)}</span></div>
+    <div class="kv"><span>신청일</span><span>${ymd(new Date())}</span></div>
+    <button class="btn btn-g btn-block mt24" data-act="join-st" data-v="form">신청 취소</button>`);
+  if (j.st === 'done') return shell(2, `
+    <span class="badge b-g" style="background:#dcfce7;color:#166534">합류 완료</span>
+    <h2 class="mt16">${esc(team)} 팀에 합류했어요</h2>
+    <p class="sub">팀 크레딧을 함께 쓰고, 내 스토리지 ${SEAT.storageGb}GB를 쓸 수 있어요. 결제와 충전은 어드민이 맡아요.</p>
+    <div class="kv"><span>팀</span><span>${esc(team)} · ${seats}시트</span></div>
+    <div class="kv"><span>내 권한</span><span>구성원</span></div>
+    <div class="kv"><span>팀 크레딧</span><span>${fmt(seats * SEAT.credits)}C · 구성원이 함께 써요</span></div>
+    <button class="btn btn-grad btn-block mt24" data-act="join-go">작업공간으로 가기</button>`);
+  if (j.st === 'full') return shell(1, `
+    <span class="badge b-n">합류 대기</span>
+    <h2 class="mt16">시트가 모두 찼어요</h2>
+    <p class="sub">${esc(team)} 팀은 ${seats}시트를 모두 쓰고 있어요. 어드민이 시트를 늘리면 바로 합류할 수 있어요. 어드민에게 알림을 보냈어요.</p>
+    <div class="kv"><span>팀</span><span>${esc(team)}</span></div>
+    <div class="kv"><span>어드민</span><span>${esc(admin)}</span></div>
+    <div class="note-box mt16">계정은 만들어졌어요. 시트가 생기면 메일로 알려 드려요. 시트 추가는 어드민만 할 수 있어요.</div>`);
+  if (j.st === 'bad') return shell(0, `
+    <span class="badge b-n">확인 필요</span>
+    <h2 class="mt16">${mail ? '초대가 만료됐어요' : '참여 코드를 확인해 주세요'}</h2>
+    <p class="sub">${mail ? '초대 링크는 보낸 날부터 일정 기간만 쓸 수 있어요. 어드민에게 다시 초대해 달라고 요청해 주세요.' : '코드가 맞지 않거나, 기한이 지났거나, 쓸 수 있는 횟수를 넘었어요. 어드민에게 새 코드를 받아 주세요.'}</p>
+    <button class="btn btn-g btn-block mt24" data-act="join-st" data-v="form">다시 시도</button>`);
+
+  return shell(0, `
+    <span class="badge b-g" style="background:#ffedd5;color:#9a3412">${mail ? '초대' : '참여 코드'}</span>
+    <h2 class="mt16">${esc(team)} 팀에 합류해요</h2>
+    <p class="sub">${mail ? `${esc(admin)} 님이 초대했어요. 계정을 만들면 바로 팀 작업공간을 쓸 수 있어요.` : '어드민에게 받은 참여 코드로 가입을 신청해요. 어드민이 승인하면 팀 작업공간을 쓸 수 있어요.'}</p>
+    <div class="kv"><span>팀</span><span>${esc(team)}</span></div>
+    <div class="kv"><span>어드민</span><span>${esc(admin)}</span></div>
+    <div class="kv"><span>내 시트</span><span>1시트 · 요금은 어드민이 결제해요 (내 결제 없음)</span></div>
+    <div class="kv"><span>크레딧 · 스토리지</span><span>팀 크레딧을 함께 쓰고, 스토리지는 내 몫 ${SEAT.storageGb}GB</span></div>
+    <div class="jn-know mt16">
+      <div class="know-t">합류하기 전에 꼭 확인해 주세요</div>
+      <ul>
+        <li><b>어드민은 내가 팀에서 만든 프로젝트와 스토리지의 파일을 볼 수 있어요.</b></li>
+        <li>어드민은 내가 쓴 크레딧 내역을 볼 수 있어요.</li>
+        <li>어드민이 나를 팀에서 제외하면 그때부터 팀의 크레딧과 스토리지를 쓸 수 없어요.</li>
+      </ul>
+    </div>
+    <div class="field mt16"><label>이메일</label><input class="inp" type="email" ${mail ? 'value="teammate@studio.kr" readonly' : 'placeholder="you@example.com"'}>${mail ? '<div class="hint">초대받은 이메일이에요. 바꿀 수 없어요.</div>' : ''}</div>
+    ${mail ? '' : '<div class="field"><label>참여 코드</label><input class="inp" placeholder="어드민에게 받은 코드"></div>'}
+    <div class="field"><label>비밀번호</label><input class="inp" type="password" placeholder="비밀번호를 만드세요"></div>
+    <div class="field"><label>이름(선택)</label><input class="inp" placeholder="이름을 입력하세요"></div>
+    <div class="consent mt16">
+      <label class="chk all"><input type="checkbox" data-act="consent-all"> 전체 동의</label>
+      <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 서비스 이용약관에 동의합니다</span><a href="#/terms" target="_blank">보기</a></label>
+      <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 만 14세 이상입니다</span></label>
+      <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 개인정보 국외 이전에 동의합니다</span><a href="#/privacy" target="_blank">보기</a></label>
+      <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 어드민이 내 프로젝트·스토리지·크레딧 사용 내역을 볼 수 있다는 점을 확인했습니다</span></label>
+      <label class="chk"><input type="checkbox"><span><span class="opt-l">[선택]</span> 마케팅 정보 수신에 동의합니다</span></label>
+    </div>
+    <button class="btn btn-grad btn-block" data-act="join-submit">${mail ? '계정 만들고 합류하기' : '계정 만들고 가입 신청하기'} (시뮬레이션)</button>
+    <p class="renew" style="text-align:center">이미 계정이 있나요? <a href="#/join">로그인하고 합류하기</a></p>`);
+}
+
 /* ───────── 대시보드 (작업공간) — 로그인한 사람의 요금·결제 진입점 (진입-02) ───────── */
 const WS_ICON = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -1241,7 +1322,7 @@ function vLegalChecks() { return vLegal('checks'); }
 /* ───────── 라우팅 · 공통 렌더 ───────── */
 const ROUTES = {
   home: [vHome, 0], pricing: [vPricing, 1], signup: [vSignup, 2], activate: [vActivate, 3], team: [vTeam, 4], checkout: [vCheckout, 5],
-  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], workspace: [vWorkspace, 0], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
+  subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], workspace: [vWorkspace, 0], join: [vJoin, 0], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
   enterprise: [vEnterprise, 2], 'ent-quote': [vEntQuote, 3], 'ent-invoice': [vEntInvoice, 4],
 };
 let lastRoute = null;
@@ -1306,6 +1387,10 @@ function jump(n) {
 
 /* ───────── 이벤트 ───────── */
 const ACT = {
+  'join-via'(el) { UI.join.via = el.dataset.v; UI.join.st = 'form'; render(); },
+  'join-st'(el) { UI.join.st = el.dataset.v; render(); window.scrollTo(0, 0); },
+  'join-submit'() { UI.join.st = UI.join.via === 'mail' ? 'done' : 'pending'; render(); window.scrollTo(0, 0); },
+  'join-go'() { UI.dash = { who: 'member', opt: 'all', menu: true }; go('workspace'); },
   'dash-who'(el) { UI.dash.who = el.dataset.v; render(); },
   'dash-opt'(el) { UI.dash.opt = el.dataset.v; render(); },
   'dash-menu'() { UI.dash.menu = !UI.dash.menu; render(); },

@@ -74,6 +74,8 @@ const ENT_AMOUNTS = [
 ];
 const ENT_BONUS = 10;
 let S = load();
+/* 개인 구매자는 선택지에서 뺐다(12/8). 예전 탭에 남은 상태는 팀으로 돌린다 */
+if (S.persona === 'p') { S.persona = 't'; if (S.plan && S.plan !== 'team') S.plan = null; }
 const UI = { signupPhase: 'form', modal: null, step: 1, lastPay: null, errs: {} };
 
 function load() {
@@ -106,7 +108,7 @@ function prog(at) {
 }
 
 /* ───────── 1. 상품 페이지 ───────── */
-const personaSeg = () => `<div class="seg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="persona" data-v="e">엔터프라이즈</button><button class="${S.persona === 'p' ? 'on' : ''}" data-act="persona" data-v="p">개인 · 2028</button></div>`;
+const personaSeg = () => `<div class="seg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="persona" data-v="e">엔터프라이즈</button></div>`;
 const SIX_MONTH_NOTE = '6개월 (경영관리본부 승인 전 검토안)';
 
 /* 시트 조절 (−/+) — 2~30시트, 30시트에서 + 막고 엔터프라이즈 안내 (정책 제2조 ③) */
@@ -1467,7 +1469,7 @@ function renderHeader() {
 function renderSim() {
   const names = isEnt() ? ['상품', '도입 문의', '견적 확인', '청구·입금', '크레딧'] : ['상품', '가입', '활성화', '팀', '결제 동의', '카드 등록', '충전', '크레딧', ...(isTeam() ? ['시트'] : [])];
   $('#sim').innerHTML = `<span class="tag">프로토타입 · 실제 결제 없음</span>
-    <span class="lab">구매자</span><span class="sg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="sim-persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="sim-persona" data-v="e">엔터프라이즈</button><button class="${S.persona === 'p' ? 'on' : ''}" data-act="sim-persona" data-v="p">개인 · 2028</button></span>
+    <span class="lab">구매자</span><span class="sg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="sim-persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="sim-persona" data-v="e">엔터프라이즈</button></span>
     ${isEnt() ? '' : `<span class="lab">가입 후</span><span class="sg"><button class="${S.act === 'a' ? 'on' : ''}" data-act="sim-act" data-v="a">바로 활성화</button><button class="${S.act === 'b' ? 'on' : ''}" data-act="sim-act" data-v="b">결제 후 활성화</button></span>`}
     ${isEnt()
     ? `<span class="steps">${names.map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span>`

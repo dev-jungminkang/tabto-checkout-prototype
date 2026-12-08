@@ -100,9 +100,9 @@ const memo = (html) => `<div class="memo"><b>검토 메모</b> · ${html}</div>`
 
 /* 구매 경로 진행 바 (가입 → 활성화 → (팀) → 결제 동의 → 카드 등록) */
 function prog(at) {
-  const steps = isTeam() ? ['signup', 'activate', 'team', 'checkout', 'billing'] : ['signup', 'activate', 'checkout', 'billing'];
-  const i = steps.indexOf(at);
-  return `<div class="prog">${steps.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>`;
+  const groups = isTeam() ? [['계정', ['signup', 'activate']], ['팀', ['team']], ['결제', ['checkout', 'billing']]] : [['계정', ['signup', 'activate']], ['결제', ['checkout', 'billing']]];
+  const i = groups.findIndex((g) => g[1].includes(at));
+  return `<ol class="prog2">${groups.map((g, k) => `<li class="${k < i ? 'done' : k === i ? 'on' : ''}"><i>${k < i ? '✓' : k + 1}</i>${g[0]}</li>`).join('')}</ol>`;
 }
 
 /* ───────── 1. 상품 페이지 ───────── */
@@ -305,6 +305,8 @@ function vActivate() {
   if (!S.user || !S.verified) { setTimeout(() => go('signup')); return ''; }
   const p = plan();
   const nextRoute = !p ? 'pricing' : p.id === 'free' ? 'credits' : isTeam() ? 'team' : 'checkout';
+  /* UX-01: 팀은 활성화 안내를 팀 만들기 화면 위쪽에 합쳤다 */
+  if (isTeam() && p) { S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save(); setTimeout(() => go('team')); return ''; }
   if (S.act === 'a') {
     if (!S.active) S.active = true;
     if (p && p.id === 'free' && !S.sub) {
@@ -346,6 +348,8 @@ function vTeam() {
   if (!p) { setTimeout(() => go('pricing')); return ''; }
   const e = UI.errs;
   return `<div class="stage"><div class="paper">${prog('team')}
+    <div class="acct-ok">${S.act === 'a' ? '<span class="badge b-g">이메일 인증 완료</span>' : '<span class="badge b-n">결제 대기</span>'}<span>${esc(S.user?.email || '')} · ${S.act === 'a' ? '계정이 활성화됐어요' : '결제를 마치면 계정이 활성화돼요'}</span></div>
+    <a class="back" href="#/pricing">← 요금제 다시 고르기</a>
     <h2>팀 만들기</h2>
     <p class="sub">${p.name} · ${p.seats}시트로 시작해요. 구성원은 결제한 뒤에 초대하고, 시트는 결제 후에도 늘리거나 줄일 수 있어요.</p>
     <div class="field"><label>팀 이름</label><input class="inp" id="f-team" placeholder="예: 스튜디오 모션랩" value="${esc(S.team?.name || '')}"><div class="err">${e.team || ''}</div></div>
@@ -354,13 +358,13 @@ function vTeam() {
         <option>회사 · 기관</option><option>프리랜서 · 크리에이터 그룹</option><option>교육기관 · 수업</option><option>기타</option>
       </select></div>
     <div class="kv"><span>어드민</span><span>${esc(S.user?.email || '')} (나)</span></div>
-    <div class="kv"><span>시트</span><span>${p.seats}시트 (어드민 포함) · 다음 단계에서 바꿀 수 있어요</span></div>
+    <div class="kv"><span>시트</span><span>${p.seats}시트 (어드민 포함) · 결제 화면에서 고칠 수 있어요</span></div>
     <div class="kv"><span>구성원 초대</span><span>결제 후 초대 · 어드민이 가입 신청을 승인 (시트 수까지)</span></div>
     <div class="note-box mt16">
       <b>팀을 만든 사람이 어드민이 돼요.</b> 어드민은 구독 결제, 구성원 승인·교체, 시트 변경, 구독 해지와 환불 신청을 맡아요. 어드민은 구성원 전체의 프로젝트와 스토리지, 구성원별 크레딧 사용 내역을 볼 수 있어요.
     </div>
     <button class="btn btn-grad btn-block mt24" data-act="team">팀 만들고 계속</button>
-    <div class="mt16">${memo('<b>코드-개발 필요</b> 지금은 운영자(super_admin)만 팀을 만들 수 있어요. 가입자가 직접 만드는 기능과 <b>시트 수만큼 인원 제한</b>은 새로 개발해야 해요.<br><b>어드민 안내 칸</b>은 약관 제2조(어드민 정의), 제6조 ⑤, 제12조 ①(프로젝트·스토리지 열람, 굵은 글씨 조항)을 팀 개설 시점에 알리는 자리예요. 구성원이 팀에 가입할 때도 같은 내용을 보여 줘야 해요.<br><b>어드민-01 · 미결</b> 복수 어드민 지정은 결제 후 팀 관리 화면에서 다뤄요.')}</div>
+    <div class="mt16">${memo('<b>UX-01 · 반영 (12/8)</b> “계정이 활성화됐어요” 화면을 없애고 위쪽 한 줄로 합쳤어요. 단계는 계정 · 팀 · 결제 세 개예요. 약관 제5조 ①의 가입 승낙을 알리는 자리는 이 줄이에요.<br><b>가입-02 · 미결</b> 지금 코드는 가입 → 이메일 인증 → <b>승인 대기</b> → 운영자 승인이에요. 이 화면은 “이메일 인증만으로 바로 사용”을 가정했어요.<br><b>코드-개발 필요</b> 지금은 운영자(super_admin)만 팀을 만들 수 있어요. 가입자가 직접 만드는 기능과 <b>시트 수만큼 인원 제한</b>은 새로 개발해야 해요.<br><b>어드민 안내 칸</b>은 약관 제2조(어드민 정의), 제6조 ⑤, 제12조 ①(프로젝트·스토리지 열람, 굵은 글씨 조항)을 팀 개설 시점에 알리는 자리예요. 구성원이 팀에 가입할 때도 같은 내용을 보여 줘야 해요.<br><b>어드민-01 · 미결</b> 복수 어드민 지정은 결제 후 팀 관리 화면에서 다뤄요.')}</div>
   </div></div>`;
 }
 
@@ -376,55 +380,68 @@ function vCheckout() {
   const lastDay = addDays(next, -1);
   const e = UI.errs;
   const seatPay = SEAT.supply * 1.1;
-  const cycle = `월간 · 매월 ${day}일${day >= 29 ? ' (해당 날짜가 없는 달은 그 달의 말일)' : ''}`;
-  return `<div class="stage"><div class="paper wide">${prog('checkout')}
-    <h2>결제 내용을 확인해 주세요</h2>
-    <p class="sub">카드를 등록하면 오늘 첫 결제가 되고, 이후 매월 ${day}일에 같은 카드로 자동 결제돼요.</p>
-    <div class="kv"><span>상품</span><span><b>${p.name}</b>${isTeam() ? ` · ${esc(S.team.name)}` : ''}</span></div>
-    ${isTeam() ? `<div class="kv"><span>시트</span><span class="row" style="gap:12px">${stepper(p.seats, 'seats')}<span class="small">× ${won(seatPay)} (VAT 포함)</span></span></div>
-    ${p.seats >= SEAT.max ? `<div class="ent-hint light">31인 이상은 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 별도 계약을 맺어요.</div>` : ''}
-    <div class="kv"><span>결제하는 어드민</span><span>${esc(S.user.email)} · 이 카드가 팀의 결제수단이 돼요</span></div>` : ''}
-    <div class="kv"><span>결제 주기</span><span>${cycle}</span></div>
-    <div class="kv"><span>구독 크레딧</span><span>${p.credits ? `<b>매월 ${fmt(p.credits)}C</b>${isTeam() ? ` (시트당 ${fmt(SEAT.credits)}C · 팀 공용)` : ''}<br><span class="small muted">${ymd(lastDay)}(다음 결제일 전날)까지 유효 · 이월 없음</span>` : '없음 · 충전은 별도'}</span></div>
-    ${isTeam() ? `<div class="kv"><span>스토리지</span><span>${p.seats * SEAT.storageGb}GB (구성원마다 ${SEAT.storageGb}GB)</span></div>` : ''}
-    <div class="kv"><span>첫 결제일 / 다음 결제일</span><span>${ymd(now)} / ${ymd(next)}</span></div>
-    ${isTeam() ? `<div class="kv"><span>공급가</span><span>${won(p.supply)}</span></div><div class="kv"><span>부가세</span><span>${won(p.price - p.supply)}</span></div>` : ''}
-    <div class="kv"><span>오늘 결제 금액 (VAT 포함)</span><span class="total">${won(p.price)}</span></div>
+  const team = isTeam();
+  return `<div class="stage"><div class="paper co">${prog('checkout')}
+    <div class="co-grid">
+    <div class="co-main">
+      <a class="back" href="#/${team ? 'team' : 'pricing'}">← ${team ? '팀 정보 고치기' : '플랜 다시 고르기'}</a>
+      <h2>결제 내용을 확인해 주세요</h2>
+      <p class="sub">카드를 등록하면 오늘 첫 결제가 되고, 이후 매월 ${day}일에 같은 카드로 자동 결제돼요.</p>
+      <div class="kv"><span>상품</span><span><b>${p.name}</b>${team ? ` · ${esc(S.team.name)}` : ''}</span></div>
+      ${team ? `<div class="kv"><span>시트</span><span class="row" style="gap:12px">${stepper(p.seats, 'seats')}<span class="small">× ${won(seatPay)} (VAT 포함)</span></span></div>
+      ${p.seats >= SEAT.max ? `<div class="ent-hint light">31인 이상은 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 별도 계약을 맺어요.</div>` : ''}
+      <div class="kv"><span>결제하는 어드민</span><span>${esc(S.user.email)} · 이 카드가 팀의 결제수단이 돼요</span></div>` : ''}
+      <div class="kv"><span>구독 크레딧</span><span>${p.credits ? `<b>매월 ${fmt(p.credits)}C</b>${team ? ` (시트당 ${fmt(SEAT.credits)}C · 팀 공용)` : ''}<br><span class="small muted">${ymd(lastDay)}(다음 결제일 전날)까지 유효 · 이월 없음</span>` : '없음 · 충전은 별도'}</span></div>
+      ${team ? `<div class="kv"><span>스토리지</span><span>${p.seats * SEAT.storageGb}GB (구성원마다 ${SEAT.storageGb}GB)</span></div>` : ''}
+      <div class="kv"><span>결제일</span><span>매월 ${day}일 · 오늘 ${ymd(now)} 첫 결제, 다음 결제 ${ymd(next)}${day >= 29 ? '<br><span class="small muted">해당 날짜가 없는 달은 그 달의 말일에 결제해요</span>' : ''}</span></div>
 
-    <div class="know mt16">
-      <div class="know-t">결제 전에 꼭 확인해 주세요</div>
-      <ul>
-        <li><b>구독 크레딧은 다음 결제일 전날까지 쓸 수 있고, 남아도 다음 달로 넘어가지 않아요.</b></li>
-        <li><b>결제일부터 7일 안에는 청약철회를 신청할 수 있고, 7일이 지나면 구독 요금은 환불되지 않아요.</b> 청약철회를 하면 이미 쓴 크레딧과 지난 일수의 시트 이용료를 빼고 환불하고, 팀 구독은 종료돼요.</li>
-        <li><b>시트를 줄이면 다음 결제일부터 적용되고, 이번 달 요금의 차액은 환불되지 않아요.</b></li>
-        <li>시트를 추가하면 남은 일수만큼의 요금을 추가하는 시점에 바로 결제하고, 다음 결제일부터 월 결제금액이 바뀌어요.</li>
-        <li>해지는 설정 › 결제 관리 › 구독 해지에서 언제든 할 수 있고, 결제한 기간이 끝날 때까지 그대로 이용해요.</li>
-      </ul>
+      <div class="know mt16">
+        <div class="know-t">결제 전에 꼭 확인해 주세요</div>
+        <ul>
+          <li><b>구독 크레딧은 다음 결제일 전날까지 쓸 수 있고, 남아도 다음 달로 넘어가지 않아요.</b></li>
+          <li><b>결제일부터 7일 안에는 청약철회를 신청할 수 있고, 7일이 지나면 구독 요금은 환불되지 않아요.</b> 청약철회를 하면 이미 쓴 크레딧과 지난 일수의 시트 이용료를 빼고 환불하고, 팀 구독은 종료돼요.</li>
+          <li><b>시트를 줄이면 다음 결제일부터 적용되고, 이번 달 요금의 차액은 환불되지 않아요.</b></li>
+          <li>시트를 추가하면 남은 일수만큼의 요금을 추가하는 시점에 바로 결제하고, 다음 결제일부터 월 결제금액이 바뀌어요.</li>
+          <li>해지는 설정 › 결제 관리 › 구독 해지에서 언제든 할 수 있고, 결제한 기간이 끝날 때까지 그대로 이용해요.</li>
+        </ul>
+      </div>
+      <div class="mt16">${memo(`<b>UX-02 · 반영 (12/8)</b> 왼쪽은 주문 내용과 확인 사항, 오른쪽은 금액·성년 확인·동의·결제 버튼이에요. 오른쪽은 스크롤해도 따라와서 버튼이 항상 보여요. 좁은 화면에서는 한 줄로 쌓여요.<br>
+        <b>결제-01 · 08 · 미결</b> 성년 확인을 오른쪽 첫 단계로 올렸어요. 약관 제5조 ③(첫 결제·결제수단 등록 전 휴대폰 본인인증)을 따른 자리이고, 넣을지와 인증 업체는 아직 정해지지 않았어요.<br>
+        <b>확인 사항 5줄은 줄이지 않았어요.</b> 정책 제2조 ④가 금액 산정 기준, 시트 변경 과금 방식, 자동결제, 크레딧 유효기간, 청약철회·환불 규정을 결제 화면에서 확인할 수 있게 하라고 정해서예요. 굵은 3줄은 약관의 중요 조항이에요 (정책 제7조 ①, 제10조 ①, 제5조 ②).<br>
+        <b>결제-02 · 05 · 06 · 07 · 09 · 반영</b> 해지 경로, 크레딧 유효 날짜, 말일 결제 안내(결제일 29~31일일 때), 시트 추가 즉시 결제 안내, 결제하는 어드민 줄은 그대로예요.<br>
+        <b>결제-03 · 미결</b> 동의 항목은 「유료서비스·환불 정책」 한 문서 기준이에요.<br>
+        <b>코드</b> 지금 결제 화면은 동의 항목 하나, 가격 한 줄(VAT 포함)이고 환불 정책 링크가 없어요.`)}</div>
     </div>
 
-    <div class="adult mt16 ${S.adult ? 'ok' : ''}">
-      <div><b>성년 확인</b><span class="small muted"> · 결제는 만 19세 이상 어드민만 할 수 있어요</span></div>
-      ${S.adult ? '<span class="badge b-g">휴대폰 본인인증 완료</span>' : '<button class="btn btn-sm btn-dark" data-act="adult">휴대폰 본인인증 (시뮬레이션)</button>'}
-    </div>
+    <aside class="co-side">
+      <div class="co-sum">
+        <div class="co-sum-t">오늘 결제</div>
+        <div class="co-line"><span>${p.name}${team ? ` ${p.seats}시트 × ${won(seatPay)}` : ''}</span><span>${won(p.price)}</span></div>
+        ${team ? `<div class="co-line sm"><span>공급가 ${won(p.supply)} + 부가세 ${won(p.price - p.supply)}</span></div>` : ''}
+        <div class="co-total"><span>합계 (VAT 포함)</span><b>${won(p.price)}</b></div>
+        <p class="co-next">다음 결제 ${ymd(next)} · 매월 ${won(p.price)} 자동 결제</p>
+      </div>
 
-    <div class="consent mt16">
-      <label class="chk all"><input type="checkbox" id="c-all" data-act="consent-all"> 아래 내용에 모두 동의</label>
-      <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 위 주문 내용과 확인 사항을 읽었고, 매월 ${won(p.price)}(VAT 포함)이 등록 카드로 자동 결제되는 데 동의해요</span></label>
-      <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 구독은 해지하기 전까지 매월 자동으로 갱신돼요</span></label>
-      <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 유료서비스·환불 정책에 동의해요</span><a href="#/refund" target="_blank">보기</a></label>
-      <div class="err">${e.consent || ''}</div>
+      <div class="co-step ${S.adult ? 'ok' : ''}">
+        <div class="co-step-t"><i>1</i> 성년 확인</div>
+        ${S.adult ? '<span class="badge b-g">휴대폰 본인인증 완료</span>' : `<button class="btn btn-dark btn-block" data-act="adult">휴대폰 본인인증 (시뮬레이션)</button><p class="small muted">결제는 만 19세 이상 어드민만 할 수 있어요.</p>`}
+      </div>
+
+      <div class="co-step">
+        <div class="co-step-t"><i>2</i> 동의</div>
+        <div class="consent">
+          <label class="chk all"><input type="checkbox" id="c-all" data-act="consent-all"> 아래 내용에 모두 동의</label>
+          <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 주문 내용과 확인 사항을 읽었고, 매월 ${won(p.price)}(VAT 포함)이 등록 카드로 자동 결제되는 데 동의해요</span></label>
+          <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 구독은 해지하기 전까지 매월 자동으로 갱신돼요</span></label>
+          <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 유료서비스·환불 정책에 동의해요</span><a href="#/refund" target="_blank">보기</a></label>
+        </div>
+      </div>
+
+      <div class="err co-err">${e.consent || ''}</div>
+      <button class="btn btn-grad btn-block ${S.adult ? '' : 'wait'}" data-act="open-billing">카드 등록하고 ${won(p.price)} 결제</button>
+      <p class="renew">결제하면 오늘 ${p.credits ? `${fmt(p.credits)}C가 바로 들어와요. ` : ''}결제 내용과 환불 규정은 결제 후 이메일로도 보내 드려요.</p>
+    </aside>
     </div>
-    <button class="btn btn-grad btn-block" data-act="open-billing">카드 등록하고 ${won(p.price)} 결제</button>
-    <p class="renew">결제하면 오늘 ${p.credits ? `${fmt(p.credits)}C가 바로 들어와요. ` : ''}다음 결제일 ${ymd(next)}부터 매월 ${won(p.price)}(VAT 포함)이 같은 카드로 자동 결제돼요. 결제 내용과 환불 규정은 결제 후 이메일로도 보내 드려요.</p>
-    <div class="mt16">${memo(`<b>결제-01 · 08 · 미결</b> 성년 확인 칸은 약관 제5조 ③(첫 결제 전 휴대폰 본인인증)을 그대로 넣은 자리예요. 조사한 타사에는 결제 전 본인인증 사례가 없어서, 넣을지와 어느 시점에 넣을지가 정해지지 않았어요.<br>
-      <b>결제-02 · 반영</b> 해지 경로를 약관 문구(설정 › 결제 관리 › 구독 해지)로 맞췄어요.<br>
-      <b>결제-03 · 미결</b> 동의 항목을 「유료서비스·환불 정책」 한 문서로 합쳤다고 가정했어요. 기존 유료서비스 이용약관 페이지를 어떻게 할지는 정해야 해요.<br>
-      <b>결제-04 · 반영</b> 굵은 글씨 조항 세 가지를 “결제 전에 꼭 확인해 주세요” 칸에 요약했어요 (정책 제7조 ①, 제10조 ①, 제5조 ②).<br>
-      <b>결제-05 · 반영</b> 크레딧 소멸 표기를 “다음 결제일 전날까지 유효”와 실제 날짜로 바꿨어요.<br>
-      <b>결제-06 · 반영</b> 결제일이 29~31일이면 결제 주기 줄에 “해당 날짜가 없는 달은 그 달의 말일”이 붙어요 (정책 제3조 ①).<br>
-      <b>결제-07 · 반영</b> 시트 추가 때 남은 일수만큼 바로 결제한다는 안내를 넣었어요 (정책 제4조 ②). 결제 방식 자체는 시트-01 토스 회신 대기예요.<br>
-      <b>결제-09 · 반영</b> 결제하는 사람이 팀의 결제수단 어드민이 된다는 줄을 넣었어요.<br>
-      <b>코드</b> 지금 결제 화면은 동의 항목 하나, 가격 한 줄(VAT 포함)이고 환불 정책 링크가 없어요.`)}</div>
   </div></div>`;
 }
 
@@ -1155,7 +1172,7 @@ function renderSim() {
   $('#sim').innerHTML = `<span class="tag">프로토타입 · 실제 결제 없음</span>
     <span class="lab">구매자</span><span class="sg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="sim-persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="sim-persona" data-v="e">엔터프라이즈</button><button class="${S.persona === 'p' ? 'on' : ''}" data-act="sim-persona" data-v="p">개인 · 2028</button></span>
     ${isEnt() ? '' : `<span class="lab">가입 후</span><span class="sg"><button class="${S.act === 'a' ? 'on' : ''}" data-act="sim-act" data-v="a">바로 활성화</button><button class="${S.act === 'b' ? 'on' : ''}" data-act="sim-act" data-v="b">결제 후 활성화</button></span>`}
-    <span class="steps">${names.map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''} ${i === 3 && S.persona === 'p' ? 'na' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span>
+    <span class="steps">${names.map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''} ${(i === 3 && S.persona === 'p') || (i === 2 && isTeam()) ? 'na' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span>
     <button class="reset" data-act="reset">처음부터</button>`;
 }
 
@@ -1180,7 +1197,7 @@ function jump(n) {
   save();
   if (n === 1) go('pricing');
   else if (n === 2) { UI.signupPhase = 'form'; go('signup'); }
-  else if (n === 3) go('activate');
+  else if (n === 3) { if (isTeam()) { toast('팀 흐름에서는 활성화 화면을 팀 만들기에 합쳤어요'); go('team'); } else go('activate'); }
   else if (n === 4) { if (!isTeam()) toast('개인 플랜에는 팀 만들기 단계가 없어요'); else go('team'); }
   else if (n === 5) go('checkout');
   else if (n === 6) { if (S.sub && !S.sub.trial) { S.sub = null; S.grants = S.grants.filter((g) => g.src !== 'sub'); save(); } UI.modal = { type: 'billing', step: 1 }; go('checkout'); }

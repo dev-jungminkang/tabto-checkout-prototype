@@ -153,7 +153,7 @@ body[data-route=home] .ftr { display: none; }
    첫 화면·요금 페이지와 같은 검정 배경 위에, 가입 모달과 같은 흰 카드·주황 버튼을 쓴다.
    실서비스 WorkspaceBilling(밝은 회색 배경·검정 버튼)과는 다르다. 값은 가입 모달(N_Login.css)에서 가져왔다. ───────── */
 body[data-route=activate] #app, body[data-route=team] #app, body[data-route=checkout] #app, body[data-route=subscribed] #app {
-  position: relative; background: var(--lg-ink); min-height: calc(100vh - 88px); font-family: var(--tt-sans); overflow: hidden; }
+  position: relative; background: var(--lg-ink); min-height: calc(100vh - 88px); font-family: var(--tt-sans); overflow: clip; }
 body[data-route=activate] #app::before, body[data-route=team] #app::before, body[data-route=checkout] #app::before, body[data-route=subscribed] #app::before {
   content: ""; position: absolute; left: 50%; top: -220px; width: 900px; height: 520px; transform: translateX(-50%); border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, rgba(243, 77, 27, .22) 0%, rgba(243, 77, 27, .08) 45%, rgba(243, 77, 27, 0) 72%); filter: blur(20px); }
@@ -241,4 +241,50 @@ body[data-route="terms"], body[data-route="refund"], body[data-route="privacy"],
   .lg-card { padding: 24px 20px 28px; }
   .lg-top h1 { font-size: 26px; }
   .lg-tbl td:first-child { white-space: normal; }
+}
+
+/* ───────── 3단계 진행 표시 · 결제 화면 2단 구성 (12/8, UX-01 · UX-02) ───────── */
+.prog2 { list-style: none; display: flex; align-items: center; gap: 10px; margin: 0 0 22px; padding: 0; font-size: 12.5px; color: var(--tt-muted, #7b746f); }
+.prog2 li { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.prog2 li + li::before { content: ''; width: 28px; height: 1px; background: var(--tt-border, #e4e5ec); margin-right: 3px; }
+.prog2 li i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: #ededf0; color: var(--tt-muted, #7b746f); }
+.prog2 li.on { color: var(--tt-title, #202020); font-weight: 700; }
+.prog2 li.on i { background: var(--tt-brand, #f34d1b); color: #fff; }
+.prog2 li.done { color: var(--tt-label, #4f4844); }
+.prog2 li.done i { background: #dcfce7; color: #166534; }
+.paper .back { display: inline-block; font-size: 12.5px; color: var(--tt-muted, #7b746f); text-decoration: none; margin-bottom: 10px; }
+.paper .back:hover { color: var(--tt-brand, #f34d1b); }
+.acct-ok { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--tt-label, #4f4844); margin-bottom: 14px; }
+.acct-ok .badge.b-g { background: #dcfce7; color: #166534; }
+
+body[data-route=checkout] .paper.co { max-width: 1040px; }
+.co-grid { display: grid; grid-template-columns: minmax(0, 1fr) 364px; gap: 36px; align-items: start; }
+.co-side { position: sticky; top: 96px; display: grid; gap: 10px; }
+.co-sum { border: 1px solid var(--tt-border, #e4e5ec); border-radius: 13px; padding: 14px 16px; background: var(--tt-field, #fffdfc); }
+.co-sum-t { font-size: 12.5px; font-weight: 700; color: var(--tt-muted, #7b746f); margin-bottom: 10px; }
+.co-line { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--tt-title, #202020); padding: 3px 0; }
+.co-line.sm { font-size: 12.5px; color: var(--tt-muted, #7b746f); }
+.co-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--tt-border, #e4e5ec); font-size: 13px; color: var(--tt-label, #4f4844); }
+.co-total b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--tt-title, #202020); }
+.co-next { margin: 6px 0 0; font-size: 12px; color: var(--tt-muted, #7b746f); text-align: right; }
+.co-step { border: 1px solid var(--tt-border, #e4e5ec); border-radius: 13px; padding: 12px 16px; }
+.co-step.ok { border-color: #bbf7d0; background: #f0fdf4; }
+.co-step-t { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--tt-title, #202020); margin-bottom: 8px; }
+.co-step-t i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: #18181b; color: #fff; }
+.co-step.ok .co-step-t i { background: #16a34a; }
+.co-step p { margin: 6px 0 0; font-size: 12px; }
+.co-step .chk { font-size: 12.5px; padding: 5px 0; }
+.co-side .renew { font-size: 11.5px; }
+body[data-route=checkout] .stage { padding-top: 28px; }
+body[data-route=checkout] .paper.co { padding-top: 24px; }
+body[data-route=checkout] .co-main h2 { font-size: 28px; }
+.co-step .consent { margin: 0; padding: 0; border: 0; background: none; }
+.co-step .badge.b-g { background: #dcfce7; color: #166534; }
+.co-err { min-height: 0; margin: 0; font-size: 13px; }
+.co-err:empty { display: none; }
+.co-side .btn.wait { opacity: .55; }
+.co-side .renew { margin: 0; }
+@media (max-width: 900px) {
+  .co-grid { grid-template-columns: 1fr; gap: 20px; }
+  .co-side { position: static; }
 }

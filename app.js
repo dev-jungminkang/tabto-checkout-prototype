@@ -336,7 +336,7 @@ function vLogin() {
   const note = memo(`<b>가입-03 · 미결</b> 프로토타입에 로그인 화면이 없어서 헤더의 “로그인”이 가입 폼으로 갔어요. 실서비스 로그인 화면(N_Login)을 그대로 옮기고 헤더·가입 폼·합류 화면의 “로그인”을 여기로 이었어요. 화면 모양·문구·오류 메시지는 기존 그대로예요.<br>
     <b>로그인 뒤에 가는 곳</b> 실서비스는 모두 작업공간으로 보내고, 소속 조직이 없는 계정만 참여 코드 입력으로 보내요. 팀 시트를 팔면 같은 작업공간이라도 사람마다 보이는 것이 달라요: 어드민은 크레딧·결제 관리, 구성원은 크레딧 잔액만, 플랜 없는 회원은 요금제 안내. 위 스위치로 다섯 경우를 볼 수 있어요.<br>
     <b>바꾼 곳 한 군데</b> “처음 오셨나요? 계정 만들기”는 실서비스에서 가입 폼으로 가지만, 진입-01 결정(가입 전에 요금제를 먼저 본다)에 맞춰 요금 페이지로 보냈어요. “팀에 합류하기” 줄은 새로 넣었어요(합류-01).<br>
-    <b>가입-04 · 미결</b> 플랜 없이 가입한 회원이 로그인하면 지금은 작업공간의 “구독 전” 보기로 가요. 실서비스는 가입 뒤 항상 관리자 승인 대기라서, 승인 대기를 없애고 바로 들여보낼지 정해야 해요.`);
+    <b>가입-04 · 결정(12/8)</b> 플랜 없이 가입한 회원도 <b>승인 대기 없이 바로 들여보내요</b>. 작업공간의 “구독 전” 보기로 가고, 크레딧이 없어 생성은 못 하며 “요금제 보기”만 보여요. 무료 크레딧은 주지 않아요. 실서비스는 가입 뒤 항상 관리자 승인 대기라서 이 단계를 없애는 개발이 필요해요.`);
   return `<div class="au-scene"><div class="au-overlay"><div class="au-stack">
       <div class="au-card"><div class="au-form">${form}</div>${show}<div class="au-lang">한국어 <i>▾</i></div></div>
       ${biz}</div><div class="au-note">${note}</div></div></div>`;
@@ -845,7 +845,26 @@ function vCredits() {
       <div class="panel"><div class="h3">사용 내역</div><div class="scroll-x"><table class="tbl mt8"><thead><tr><th>작업</th><th class="r">크레딧</th><th>차감된 곳</th></tr></thead><tbody>${useRows}</tbody></table></div></div>
     </div>
     <div class="panel mt24"><div class="h3">결제 내역 · 영수증</div><div class="scroll-x"><table class="tbl mt8"><thead><tr><th>날짜</th><th>내용</th><th>결제 수단</th><th class="r">금액</th></tr></thead><tbody>${orderRows}</tbody></table></div></div>
-    <div class="mt16">${memo(`구독(포함) 크레딧은 다음 결제일에 소멸, 충전 크레딧은 6개월 유지. 차감은 <b>만료일이 빠른 크레딧부터</b> → 보통 포함 크레딧이 먼저 쓰여요. <b>지금 코드</b>는 구독 크레딧도 6개월 유지라 바꿔야 해요.<br>예시 차감량은 탭토 실측 원가 × 1,500원/USD × <b>${MARGIN}</b>이에요. 마진 배율 1.3은 12/1 확정이고, <b>지금 운영 설정은 1,500원 × 1.2</b>라서 관리자 차감 설정을 1.3으로 바꿔야 해요.<br><b>미정</b>: fal 등 외부에서 가져오는 모델의 원가를 탭토 크레딧 몇 C로 차감할지 아직 정하지 않았어요. 정해지기 전에는 생성 전에 정확한 차감량을 안내할 수 없어서, 화면에는 "참고용 추정치"로만 보여 줘요.`)}</div>
+    ${isEnt() ? '' : `<div class="panel mt24 bz">
+      <div class="between" style="flex-wrap:wrap;gap:8px"><div class="h3">사업자 지출증빙 <span class="badge b-n">선택</span></div><span class="tiny dim">개인으로 쓰면 비워 두세요</span></div>
+      <p class="small muted" style="margin:4px 0 14px">회사 비용으로 처리하려면 사업자 정보를 등록하세요. 등록한 뒤의 결제부터 적용돼요.</p>
+      ${S.biz ? `<div class="kv"><span>상호</span><span>${esc(S.biz.name)}</span></div>
+        <div class="kv"><span>사업자등록번호</span><span>${esc(S.biz.no)}</span></div>
+        <div class="kv"><span>증빙 받을 이메일</span><span>${esc(S.biz.email)}</span></div>
+        <div class="row mt16" style="gap:8px"><button class="btn btn-g btn-sm" data-act="biz-clear">등록 해제</button></div>`
+      : `<div class="bz-g">
+        <label><span>상호(법인명)</span><input class="inp" id="bz-name" placeholder="예: (주)스튜디오모션"></label>
+        <label><span>사업자등록번호</span><input class="inp" id="bz-no" placeholder="000-00-00000" maxlength="12"></label>
+        <label><span>증빙 받을 이메일</span><input class="inp" id="bz-email" type="email" placeholder="tax@example.com"></label>
+      </div>
+      <div class="err">${UI.errs.biz || ''}</div>
+      <div class="row mt16" style="gap:8px"><button class="btn btn-o btn-sm" data-act="biz-save">등록</button><button class="btn btn-g btn-sm" data-act="biz-demo">예시로 채우기 (시뮬레이션)</button></div>`}
+      <table class="tbl mt16"><thead><tr><th>결제수단</th><th>받는 증빙</th><th>사업자 정보를 등록하면</th></tr></thead><tbody>
+        <tr><td>신용 · 체크카드</td><td>카드 매출전표</td><td>바뀌지 않아요. 카드 전표가 증빙이라 세금계산서를 따로 발행하지 않아요</td></tr>
+        <tr><td>뱅크페이 (계좌이체)</td><td>현금영수증</td><td>사업자등록번호로 지출증빙용 현금영수증을 발행해요</td></tr>
+      </tbody></table>
+    </div>`}
+    <div class="mt16">${memo(`<b>가입-05 · 결정(12/8)</b> 팀 플랜은 개인(프리랜서 모임 등)도 살 수 있어서 가입·결제에서 사업자 정보를 묻지 않아요. 필요한 팀만 여기서 <b>선택</b>으로 등록해요. 카드는 전표가 증빙이라 세금계산서를 따로 내지 않고, 뱅크페이는 사업자등록번호로 지출증빙 현금영수증을 내요. 이 세무 처리는 재무·토스 확인이 필요해요. <b>간편결제(카카오페이·네이버페이 등)</b>는 이전 화면에 있었지만 최종 정책(제6조)이 카드·뱅크페이만 적고 있어 뺀 상태예요. <b>약관-05 · 미결</b> 간편결제를 받으려면 정책 제6조 문구를 고쳐야 해서, 약관 문서 재수정 요청에 함께 넣어요. 문구가 바뀌면 충전·결제 화면에 다시 넣어요. 그때 카드 연결 결제는 카드 전표, 머니·포인트 결제는 현금영수증이 증빙이에요.<br>구독(포함) 크레딧은 다음 결제일에 소멸, 충전 크레딧은 6개월 유지. 차감은 <b>만료일이 빠른 크레딧부터</b> → 보통 포함 크레딧이 먼저 쓰여요. <b>지금 코드</b>는 구독 크레딧도 6개월 유지라 바꿔야 해요.<br>예시 차감량은 탭토 실측 원가 × 1,500원/USD × <b>${MARGIN}</b>이에요. 마진 배율 1.3은 12/1 확정이고, <b>지금 운영 설정은 1,500원 × 1.2</b>라서 관리자 차감 설정을 1.3으로 바꿔야 해요.<br><b>미정</b>: fal 등 외부에서 가져오는 모델의 원가를 탭토 크레딧 몇 C로 차감할지 아직 정하지 않았어요. 정해지기 전에는 생성 전에 정확한 차감량을 안내할 수 없어서, 화면에는 "참고용 추정치"로만 보여 줘요.`)}</div>
   </section>`;
 }
 
@@ -1140,10 +1159,10 @@ function vJoin() {
       <span>상태 ${seg('join-st', j.st, [['form', '합류 전'], ['pending', '승인 대기'], ['done', '합류 완료'], ['full', '시트가 참'], ['bad', '만료·오류']])}</span></div>`;
   const prog2 = (i) => `<ol class="prog2">${['계정', '합류'].map((g, k) => `<li class="${k < i ? 'done' : k === i ? 'on' : ''}"><i>${k < i ? '✓' : k + 1}</i>${g}</li>`).join('')}</ol>`;
   const memoBox = memo(`<b>합류-01 · 결정(12/8)</b> <b>초대 메일이 기본, 참여 코드는 보조</b>예요. 초대 메일은 어드민이 이메일을 직접 넣었으니 그 자체를 승인으로 보고 바로 합류하고, 참여 코드는 누구나 넣을 수 있으니 어드민 승인을 기다려요. 타사도 같아요: Runway·Higgsfield·Krea는 이메일 초대, Slack·Notion·잔디·채널톡은 이메일 초대에 링크를 보조로, 네이버웍스는 링크 가입에 관리자 승인을 붙일 수 있어요. 남은 일: 약관 제6조 ②에는 “가입 신청을 승인”만 있고 “초대”라는 말이 없어서 문구를 보태야 해요. 실서비스 참여 코드는 지금 승인 없이 바로 들어와서 승인 단계 개발이 필요해요.<br>
-      <b>합류-02 · 미결</b> 초대 메일의 링크로 온 사람은 메일 인증을 다시 하지 않아요(링크를 연 것이 인증). 참여 코드로 온 사람은 메일 인증을 해요.<br>
+      <b>합류-02 · 결정(12/8)</b> 초대 메일의 링크로 온 사람은 메일 인증을 다시 하지 않아요(링크를 연 것이 인증). 참여 코드로 온 사람은 메일 인증을 해요.<br>
       <b>합류-03 · 미결</b> 어드민이 내 프로젝트·스토리지를 볼 수 있다는 것은 약관의 굵은 조항(제12조 ①)인데, 지금까지는 팀을 만드는 어드민에게만 보여 줬어요. 열람당하는 구성원에게 합류 전에 알리고 확인을 받는 자리가 여기예요.<br>
       <b>합류-04 · 미결</b> 실서비스는 한 계정이 한 조직에만 속해요. 이미 다른 팀에 있는 계정이 초대를 받으면 어떻게 할지 정해야 해요.<br>
-      <b>합류-05 · 미결</b> 초대만 하고 아직 들어오지 않은 사람이 시트를 차지하는지 정해야 해요. 이 화면은 “차지하지 않고, 들어오는 순서대로 채운다”로 가정해서 늦게 온 사람은 “시트가 모두 찼어요”를 봐요.<br>
+      <b>합류-05 · 결정(12/8)</b> <b>초대를 보내면 그 사람 몫으로 시트 하나를 잡아 둬요.</b> 그래서 초대 메일로 온 사람은 “시트가 모두 찼어요”를 보지 않아요. 초대는 7일 뒤 자동으로 만료되고, 만료되거나 어드민이 취소하면 시트가 바로 돌아와요. 시트를 미리 사는 곳(Claude Team, GitHub Team, ElevenLabs)이 모두 이 방식이에요. 시트는 이미 결제한 것이라 초대가 자리를 잡아도 추가 요금은 없어요. “시트가 모두 찼어요”는 참여 코드로 온 사람만 봐요. 7일은 GitHub을 따른 가정이라 정책에서 확정해야 해요.<br>
       <b>구성원은 결제하지 않아요.</b> 결제·충전·시트 변경·해지는 어드민만 해요(약관 제6조 ⑤). 그래서 성년 확인(본인인증)도 구성원에게는 묻지 않아요. 가입 조건은 만 14세 이상이에요(제5조 ②).`);
   const shell = (i, body) => `<div class="stage"><div class="paper jn">${ctl}${prog2(i)}${body}<div class="mt16">${memoBox}</div></div></div>`;
 
@@ -1166,14 +1185,15 @@ function vJoin() {
   if (j.st === 'full') return shell(1, `
     <span class="badge b-n">합류 대기</span>
     <h2 class="mt16">시트가 모두 찼어요</h2>
-    <p class="sub">${esc(team)} 팀은 ${seats}시트를 모두 쓰고 있어요. 어드민이 시트를 늘리면 바로 합류할 수 있어요. 어드민에게 알림을 보냈어요.</p>
+    <p class="sub">${esc(team)} 팀은 ${seats}시트를 모두 쓰고 있어요(보낸 초대 포함). 어드민이 시트를 늘리면 바로 합류할 수 있어요. 어드민에게 알림을 보냈어요.</p>
+    ${mail ? '<div class="note-box mt16"><b>초대 메일로 온 사람은 이 화면을 보지 않아요.</b> 초대할 때 시트를 잡아 두기 때문이에요. 참여 코드로 온 사람만 봐요.</div>' : ''}
     <div class="kv"><span>팀</span><span>${esc(team)}</span></div>
     <div class="kv"><span>어드민</span><span>${esc(admin)}</span></div>
     <div class="note-box mt16">계정은 만들어졌어요. 시트가 생기면 메일로 알려 드려요. 시트 추가는 어드민만 할 수 있어요.</div>`);
   if (j.st === 'bad') return shell(0, `
     <span class="badge b-n">확인 필요</span>
     <h2 class="mt16">${mail ? '초대가 만료됐어요' : '참여 코드를 확인해 주세요'}</h2>
-    <p class="sub">${mail ? '초대 링크는 보낸 날부터 일정 기간만 쓸 수 있어요. 어드민에게 다시 초대해 달라고 요청해 주세요.' : '코드가 맞지 않거나, 기한이 지났거나, 쓸 수 있는 횟수를 넘었어요. 어드민에게 새 코드를 받아 주세요.'}</p>
+    <p class="sub">${mail ? '초대 링크는 보낸 날부터 7일 동안 쓸 수 있어요. 기간이 지나 잡아 둔 시트는 팀으로 돌아갔어요. 어드민에게 다시 초대해 달라고 요청해 주세요.' : '코드가 맞지 않거나, 기한이 지났거나, 쓸 수 있는 횟수를 넘었어요. 어드민에게 새 코드를 받아 주세요.'}</p>
     <button class="btn btn-g btn-block mt24" data-act="join-st" data-v="form">다시 시도</button>`);
 
   return shell(0, `
@@ -1182,7 +1202,8 @@ function vJoin() {
     <p class="sub">${mail ? `${esc(admin)} 님이 초대했어요. 계정을 만들면 바로 팀 작업공간을 쓸 수 있어요.` : '어드민에게 받은 참여 코드로 가입을 신청해요. 어드민이 승인하면 팀 작업공간을 쓸 수 있어요.'}</p>
     <div class="kv"><span>팀</span><span>${esc(team)}</span></div>
     <div class="kv"><span>어드민</span><span>${esc(admin)}</span></div>
-    <div class="kv"><span>내 시트</span><span>1시트 · 요금은 어드민이 결제해요 (내 결제 없음)</span></div>
+    <div class="kv"><span>내 시트</span><span>${mail ? `1시트 · 초대와 함께 잡아 뒀어요 (${ymd(addDays(new Date(), 7))}까지)` : '1시트 · 승인되면 배정돼요'}</span></div>
+    <div class="kv"><span>요금</span><span>어드민이 결제해요 (내 결제 없음)</span></div>
     <div class="kv"><span>크레딧 · 스토리지</span><span>팀 크레딧을 함께 쓰고, 스토리지는 내 몫 ${SEAT.storageGb}GB</span></div>
     <div class="jn-know mt16">
       <div class="know-t">합류하기 전에 꼭 확인해 주세요</div>
@@ -1582,6 +1603,14 @@ const ACT = {
   },
   'ent-paid'() { completeEnt(); render(); },
   'ent-again'() { S.ent = { ...S.ent, quoted: null, paid: null }; save(); go('enterprise'); },
+  'biz-demo'() { S.biz = { name: '(주)스튜디오모션', no: '123-45-67890', email: 'tax@studiomotion.kr' }; UI.errs = {}; save(); toast('사업자 정보를 등록했어요'); render(); },
+  'biz-save'() {
+    const v = (id) => ($(id) ? $(id).value.trim() : '');
+    const b = { name: v('#bz-name'), no: v('#bz-no'), email: v('#bz-email') };
+    if (!b.name || !/^\d{3}-?\d{2}-?\d{5}$/.test(b.no) || !/^\S+@\S+\.\S+$/.test(b.email)) { UI.errs = { biz: '상호, 사업자등록번호 10자리, 이메일을 확인해 주세요.' }; render(); return; }
+    S.biz = b; UI.errs = {}; save(); toast('사업자 정보를 등록했어요'); render();
+  },
+  'biz-clear'() { S.biz = null; save(); toast('등록을 해제했어요'); render(); },
   cancel() { S.sub.cancel = !S.sub.cancel; save(); toast(S.sub.cancel ? '다음 결제일에 해지돼요' : '해지 예약을 취소했어요'); render(); },
   'sim-persona'(el) { if (S.persona === el.dataset.v) return; resetPurchase(el.dataset.v); go('pricing'); },
   'sim-act'(el) { S.act = el.dataset.v; save(); render(); },

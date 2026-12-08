@@ -382,6 +382,11 @@ body[data-route=workspace] .hdr, body[data-route=workspace] .ftr { display: none
 /* ───────── 구성원 합류 (12/8) ───────── */
 body[data-route=join] .paper.jn { max-width: 600px; }
 .jn-ctl { margin-bottom: 18px; }
+/* 사업자 지출증빙 */
+.bz-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.bz-g label { display: grid; gap: 6px; font-size: 12px; }
+.bz-g label span { opacity: .7; }
+@media (max-width: 720px) { .bz-g { grid-template-columns: 1fr; } }
 /* 로그인 · 첫 화면 갈림길 */
 .lg-ctl { margin-bottom: 18px; flex-direction: column; align-items: flex-start; }
 .lg-ctl > span { flex-wrap: wrap; }

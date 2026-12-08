@@ -351,6 +351,8 @@ function vActivate() {
   const nextRoute = !p ? 'pricing' : p.id === 'free' ? 'credits' : isTeam() ? 'team' : 'checkout';
   /* UX-01: 팀은 활성화 안내를 팀 만들기 화면 위쪽에 합쳤다 */
   if (isTeam() && p) { S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save(); setTimeout(() => go('team')); return ''; }
+  /* 개인 유료 플랜도 활성화 화면 없이 바로 결제로 (12/8). 무료 체험·플랜 미선택만 이 화면에 남는다 */
+  if (p && p.id !== 'free') { S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save(); setTimeout(() => { toast('이메일 인증이 끝났어요'); go('checkout'); }); return ''; }
   if (S.act === 'a') {
     if (!S.active) S.active = true;
     if (p && p.id === 'free' && !S.sub) {
@@ -1467,7 +1469,11 @@ function renderSim() {
   $('#sim').innerHTML = `<span class="tag">프로토타입 · 실제 결제 없음</span>
     <span class="lab">구매자</span><span class="sg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="sim-persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="sim-persona" data-v="e">엔터프라이즈</button><button class="${S.persona === 'p' ? 'on' : ''}" data-act="sim-persona" data-v="p">개인 · 2028</button></span>
     ${isEnt() ? '' : `<span class="lab">가입 후</span><span class="sg"><button class="${S.act === 'a' ? 'on' : ''}" data-act="sim-act" data-v="a">바로 활성화</button><button class="${S.act === 'b' ? 'on' : ''}" data-act="sim-act" data-v="b">결제 후 활성화</button></span>`}
-    <span class="steps">${names.map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''} ${(i === 3 && S.persona === 'p') || (i === 2 && isTeam()) ? 'na' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span>
+    ${isEnt()
+    ? `<span class="steps">${names.map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span>`
+    /* 구매(1~6)와 구독 뒤 관리 화면을 나눠 보여 준다. 충전은 구매 순서가 아니라 필요할 때만 가는 화면이다 */
+    : `<span class="sim-grp"><span class="lab">구매</span><span class="steps">${names.slice(0, 6).map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''} ${(i === 3 && S.persona === 'p') || i === 2 ? 'na' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span></span>
+    <span class="sim-grp"><span class="lab">구독 후</span><span class="steps">${[...(isTeam() ? [[9, '구성원·시트']] : []), [8, '결제 관리'], [7, '충전']].map(([k, n]) => `<button class="txt ${UI.step === k ? 'on' : ''}" data-act="jump" data-n="${k}" title="필요할 때 들어가는 화면">${n}</button>`).join('')}</span></span>`}
     <button class="reset" data-act="reset">처음부터</button>`;
 }
 
@@ -1492,7 +1498,7 @@ function jump(n) {
   save();
   if (n === 1) go('pricing');
   else if (n === 2) { UI.signupPhase = 'form'; go('signup'); }
-  else if (n === 3) { if (isTeam()) { toast('팀 흐름에서는 활성화 화면을 팀 만들기에 합쳤어요'); go('team'); } else go('activate'); }
+  else if (n === 3) { if (isTeam()) { toast('팀 흐름에서는 활성화 화면을 팀 만들기에 합쳤어요'); go('team'); } else { toast('활성화 화면을 없애고 바로 결제로 보내요'); go('checkout'); } }
   else if (n === 4) { if (!isTeam()) toast('개인 플랜에는 팀 만들기 단계가 없어요'); else go('team'); }
   else if (n === 5) go('checkout');
   else if (n === 6) { if (S.sub && !S.sub.trial) { S.sub = null; S.grants = S.grants.filter((g) => g.src !== 'sub'); save(); } UI.modal = { type: 'billing', step: 1 }; go('checkout'); }

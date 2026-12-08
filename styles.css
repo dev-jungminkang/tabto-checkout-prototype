@@ -250,6 +250,7 @@ input, select { font-family: inherit; }
 .sim .steps button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(66, 32, 6, 0.35); background: transparent; font-size: 12px; font-weight: 700; color: #713f12; padding: 0; }
 .sim .steps button.on { background: var(--orange); border-color: var(--orange); color: #fff; }
 .sim .steps button.na { opacity: 0.3; }
+.sim .steps button.txt { width: auto; padding: 0 10px; border-radius: 13px; white-space: nowrap; }
 .sim .reset { border: 0; background: transparent; color: #713f12; text-decoration: underline; font-size: 12px; font-weight: 600; }
 .sim .tag, .sim .sg button { white-space: nowrap; }
 @media (max-width: 1100px) { .sim { gap: 8px; padding: 8px 10px; } .sim .lab, .sim .tag { display: none; } }
@@ -343,3 +344,5 @@ input, select { font-family: inherit; }
 .calc-line { font-size: 12px; color: var(--muted); margin: -4px 0 6px; text-align: right; }
 .change-box .kv > span:first-child { white-space: nowrap; }
 .ftr .links + .links { margin-top: 6px; }
+
+.sim .sim-grp { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

@@ -525,7 +525,7 @@ function completeSub() {
   const next = addMonths(now, 1);
   S.sub = { plan: p.id, start: now, periodStart: now, next, last4: UI.last4 || '1234', ctype: UI.ctype || 'p', cancel: false, seats: p.id === 'team' ? p.seats : null, pendingSeats: null };
   S.active = true;
-  if (p.id === 'team' && !S.members.length) S.members = [{ email: S.user?.email || 'owner@studio.kr', role: '관리자 (나)' }];
+  if (p.id === 'team' && !S.members.length) S.members = [{ email: S.user?.email || 'owner@studio.kr', role: '어드민 (나)' }];
   S.grants = S.grants.filter((g) => g.src !== 'trial');
   if (p.credits) S.grants.push({ id: 'g' + Date.now(), src: 'sub', label: p.id === 'team' ? `Team 월 지급 · ${p.seats}시트` : `${p.name} 월 지급`, amount: p.credits, left: p.credits, at: now, exp: next });
   S.orders.unshift({ at: now, kind: '구독', name: p.name, amount: p.price, method: `${UI.ctype === 'c' ? '법인' : '개인'}카드 ****${UI.last4 || '1234'} (빌링)`, mid: '빌링 MID' });
@@ -912,10 +912,13 @@ function seatCompare(n, target) {
 function vSeats() {
   if (!isTeam() || !S.sub || S.sub.trial) { setTimeout(() => go('pricing')); return ''; }
   const n = curSeats();
-  const minSeats = Math.max(SEAT.min, S.members.length);
+  const inv = S.invites || [], reqs = S.requests || [], jc = S.joinCode || null;
+  const usedSeats = S.members.length + inv.length;
+  const minSeats = Math.max(SEAT.min, usedSeats);
   const target = Math.max(minSeats, Math.min(SEAT.max, UI.seatTarget ?? n));
   const c = seatCalc(target);
-  const full = S.members.length >= n;
+  const full = usedSeats >= n;
+  const freeSeats = Math.max(0, n - usedSeats);
   const e = UI.errs;
 
   let change = '';
@@ -941,31 +944,61 @@ function vSeats() {
     </div>`;
   }
 
-  const memberRows = S.members.map((m, i) => `<tr><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td class="r">${i ? `<button class="btn btn-g btn-sm" data-act="member-remove" data-i="${i}">내보내기</button>` : ''}</td></tr>`).join('');
+  const DEMO_USE = [12400, 8300, 15200, 2100, 6700];
+  const memberRows = S.members.map((m, i) => `<tr><td>${esc(m.email)}</td><td>${i ? '구성원' : '어드민 (나)'}</td><td class="r">${fmt(i ? DEMO_USE[i % DEMO_USE.length] : S.usage.reduce((x, u) => x + u.cost, 0))}C</td><td class="r">${i ? `<button class="btn btn-g btn-sm" data-act="member-remove" data-i="${i}">내보내기</button>` : ''}</td></tr>`).join('');
+  const inviteRows = inv.map((v, i) => `<div class="iv-row"><div><b>${esc(v.email)}</b><div class="tiny dim">시트 1개를 잡아 뒀어요 · ${ymd(v.at)} 보냄 · ${ymd(addDays(new Date(v.at), 7))} 만료</div></div><div class="iv-act"><button class="btn btn-g btn-sm" data-act="invite-resend" data-i="${i}">다시 보내기</button><button class="btn btn-g btn-sm" data-act="invite-cancel" data-i="${i}">취소</button><button class="btn btn-g btn-sm sim-b" data-act="invite-accept" data-i="${i}">수락함 (시뮬레이션)</button></div></div>`).join('');
+  const reqRows = reqs.map((v, i) => `<tr><td>${esc(v.email)}</td><td>${ymd(v.at)}</td><td class="r" style="white-space:nowrap"><button class="btn btn-o btn-sm" data-act="req-approve" data-i="${i}">승인</button> <button class="btn btn-g btn-sm" data-act="req-reject" data-i="${i}">거절</button></td></tr>`).join('');
+  const pct = (x) => (x / n) * 100;
 
   return `<section class="sec wrap">
     <div class="eyebrow">${esc(S.team?.name || 'TEAM')} · WORKSPACE</div>
-    <h1 class="h2 mt8">팀원 · 시트 관리</h1>
-    <p class="lead">시트 ${n}개 중 ${S.members.length}명 사용 중 · 매월 ${fmt(n * SEAT.credits)}C · 다음 결제 ${ymd(S.sub.next)} ${won(seatPrice(nextSeats()).supply)} <span class="small muted">(VAT 포함 ${won(seatPrice(nextSeats()).price)})</span></p>
+    <h1 class="h2 mt8">구성원 · 시트 관리</h1>
+    <div class="panel mt16 st-sum">
+      <div class="between" style="flex-wrap:wrap;gap:8px"><div><span class="small muted">시트</span> <b class="st-n">${n}개</b></div><div class="small">구성원 <b>${S.members.length}</b> · 대기 중인 초대 <b>${inv.length}</b> · 남은 시트 <b>${freeSeats}</b></div></div>
+      <div class="st-bar mt8"><i class="m" style="width:${pct(S.members.length)}%"></i><i class="v" style="width:${pct(inv.length)}%"></i></div>
+      <div class="row tiny muted mt8" style="gap:16px;flex-wrap:wrap"><span><i class="dot m"></i>구성원</span><span><i class="dot v"></i>대기 중인 초대 (시트를 잡아 둠 · 7일 뒤 자동 만료)</span><span><i class="dot f"></i>남은 시트</span></div>
+    </div>
+    <p class="lead">매월 ${fmt(n * SEAT.credits)}C · 다음 결제 ${ymd(S.sub.next)} ${won(seatPrice(nextSeats()).supply)} <span class="small muted">(VAT 포함 ${won(seatPrice(nextSeats()).price)})</span></p>
     ${S.sub.pendingSeats ? `<div class="panel mt16 warn-panel"><div class="between" style="flex-wrap:wrap;gap:8px"><span class="small">다음 결제일 ${ymd(S.sub.next)}부터 <b>${S.sub.pendingSeats}시트</b>로 줄어들어요.</span><button class="btn btn-g btn-sm" data-act="seat-reduce-cancel">감소 취소</button></div></div>` : ''}
     <div class="grid g2 mt24" style="align-items:start">
       <div class="panel">
         <div class="h3">시트 변경</div>
         <div class="between mt16"><span class="small muted">변경할 시트 수</span>${stepper(target, 'seat-target')}</div>
         ${target >= SEAT.max ? '<div class="ent-hint mt8">31명 이상이면 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 옮겨요.</div>' : ''}
-        ${minSeats > SEAT.min && target === minSeats ? `<div class="tiny dim mt8">팀원이 ${S.members.length}명이라 ${minSeats}시트 아래로는 줄일 수 없어요. 먼저 팀원을 내보내 주세요.</div>` : ''}
+        ${minSeats > SEAT.min && target === minSeats ? `<div class="tiny dim mt8">구성원 ${S.members.length}명과 대기 중인 초대 ${inv.length}건이 있어 ${minSeats}시트 아래로는 줄일 수 없어요. 먼저 구성원을 내보내거나 초대를 취소해 주세요.</div>` : ''}
         ${change || '<div class="tiny dim mt16">+ 를 누르면 오늘 결제할 일할 금액, − 를 누르면 다음 결제일부터의 금액을 보여 줘요.</div>'}
         <div class="sim-days"><span class="tiny dim">시뮬레이션 · 이번 결제 기간이</span>${[0, 10, 20].map((d) => `<button class="${(UI.elapsed || 0) === d ? 'on' : ''}" data-act="seat-elapsed" data-v="${d}">${d}일 지남</button>`).join('')}</div>
       </div>
       <div class="panel">
-        <div class="h3">팀원</div>
-        <div class="scroll-x"><table class="tbl mt8"><thead><tr><th>이메일</th><th>권한</th><th></th></tr></thead><tbody>${memberRows}</tbody></table></div>
-        <div class="row mt16" style="gap:8px"><input class="inp" id="m-email" type="email" placeholder="teammate@company.com" ${full ? 'disabled' : ''} style="flex:1"><button class="btn btn-o btn-sm" data-act="member-invite" ${full ? 'disabled' : ''}>초대</button></div>
+        <div class="between"><div class="h3">이메일로 초대</div><span class="badge b-g">기본</span></div>
+        <p class="small muted" style="margin:4px 0 12px">초대를 보내면 그 사람 몫으로 시트 하나를 잡아 둬요. 초대받은 사람은 메일의 링크로 계정을 만들면 바로 합류해요.</p>
+        <div class="row" style="gap:8px"><input class="inp" id="m-email" type="email" placeholder="teammate@company.com" ${full ? 'disabled' : ''} style="flex:1"><button class="btn btn-o btn-sm" data-act="member-invite" ${full ? 'disabled' : ''}>초대 보내기</button></div>
         <div class="err">${e.member || ''}</div>
-        ${full ? `<div class="tiny mt8" style="color:var(--amber)">시트가 모두 찼어요. 더 초대하려면 왼쪽에서 시트를 늘려 주세요.</div>` : `<div class="tiny dim mt8">남은 시트 ${n - S.members.length}개 · 참여 코드로도 초대할 수 있어요</div>`}
+        ${full ? `<div class="tiny mt8" style="color:var(--amber)">시트가 모두 찼어요. 더 초대하려면 왼쪽에서 시트를 늘리거나 대기 중인 초대를 취소해 주세요.</div>` : `<div class="row mt8" style="gap:8px;align-items:center"><span class="tiny dim">남은 시트 ${freeSeats}개</span><button class="btn btn-g btn-sm sim-b" data-act="invite-demo">예시 이메일로 초대 (시뮬레이션)</button></div>`}
+        <div class="h4 mt24">대기 중인 초대 ${inv.length}건</div>
+        ${inv.length ? `<div class="iv-list mt8">${inviteRows}</div>` : '<div class="tiny dim mt8">아직 보낸 초대가 없어요</div>'}
       </div>
     </div>
-    <div class="mt24">${memo(`<b>시트 추가</b>: 남은 기간만큼 일할 결제하고 크레딧도 같은 비율로 지급해요 (다음 결제일 소멸). 등록 카드(빌링키)로 금액을 바꿔 바로 결제해야 해서 <b>토스 빌링에서 가능한지 확인</b>이 필요해요.<br><b>시트 감소</b>: 다음 결제일부터 적용, 이번 기간 환불 없음. 현재 팀원 수 아래로는 줄일 수 없어요. 두 규칙 모두 약관·환불 정책에 넣어야 해요 (법무 검토).`)}</div>
+    <div class="panel mt24">
+      <div class="between" style="flex-wrap:wrap;gap:8px"><div class="h3">구성원 ${S.members.length}명</div><span class="tiny dim">사용 크레딧은 이번 결제 기간 기준 · 어드민만 볼 수 있어요 (약관 제6조 ④)</span></div>
+      <div class="scroll-x"><table class="tbl mt8"><thead><tr><th>이메일</th><th>권한</th><th class="r">사용 크레딧</th><th></th></tr></thead><tbody>${memberRows}</tbody></table></div>
+      <div class="tiny dim mt8">내보낸 구성원은 그때부터 팀 크레딧과 스토리지를 쓸 수 없어요(약관 제6조 ⑥). 내보내면 시트는 비지만 결제 금액은 그대로예요. 금액을 줄이려면 위에서 시트 수를 줄여 주세요.</div>
+    </div>
+    <div class="panel mt24">
+      <div class="between"><div class="h3">참여 코드</div><span class="badge b-n">보조</span></div>
+      <p class="small muted" style="margin:4px 0 12px">이메일을 하나씩 넣기 어려울 때 코드를 공유하세요. 코드로 들어온 사람은 어드민이 승인해야 합류해요. 코드는 시트를 잡아 두지 않아요.</p>
+      ${jc ? `<div class="jc-box"><code>${esc(jc.code)}</code><span class="tiny dim">${ymd(addDays(new Date(jc.at), jc.days))}까지 · 사용 ${jc.used}회</span><button class="btn btn-g btn-sm" data-act="jc-copy">복사</button><button class="btn btn-g btn-sm" data-act="jc-new">다시 발급</button><button class="btn btn-g btn-sm" data-act="jc-off">끄기</button></div>
+        <div class="tiny dim mt8">다시 발급하면 이전 코드는 바로 못 쓰게 돼요.</div>`
+      : `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="small muted">유효 기간</span><span class="sg">${[7, 30].map((d) => `<button class="${(UI.jcDays || 30) === d ? 'on' : ''}" data-act="jc-days" data-v="${d}">${d}일</button>`).join('')}</span><button class="btn btn-o btn-sm" data-act="jc-new">참여 코드 발급</button></div>`}
+      <div class="between mt24" style="flex-wrap:wrap;gap:8px"><div class="h4">가입 신청 ${reqs.length}건</div>${jc ? '<button class="btn btn-g btn-sm sim-b" data-act="req-demo">코드로 신청이 들어옴 (시뮬레이션)</button>' : ''}</div>
+      ${reqs.length ? `<div class="scroll-x"><table class="tbl mt8"><thead><tr><th>이메일</th><th>신청일</th><th></th></tr></thead><tbody>${reqRows}</tbody></table></div>` : '<div class="tiny dim mt8">승인을 기다리는 신청이 없어요</div>'}
+      <div class="err">${e.req || ''}</div>
+    </div>
+    <div class="mt24">${memo(`<b>합류-01 · 05 결정(12/8) 반영</b> 초대 메일이 기본이고 참여 코드는 보조예요. 초대는 시트를 잡아 두고 7일 뒤 자동 만료, 취소하면 바로 돌아와요. 그래서 “사용 중인 시트”는 구성원 + 대기 중인 초대예요. 참여 코드로 온 사람은 가입 신청 목록에서 승인·거절해요(약관 제6조 ②). 화면 구성은 실서비스 설정 › 조직의 Members · New Users(참여 코드, 유효 기간 기본 30일)를 따랐어요.<br>
+      <b>시트-03 · 미결</b> 시트를 줄일 때 구성원 + 대기 초대 수보다 적게는 못 줄이게 막았어요. 정책 제5조에는 이 경우가 없어요. Runway는 막지 않고 가장 늦게 들어온 사람부터 자동으로 뷰어로 내려요.<br>
+      <b>시트-04 · 미결</b> 구성원을 내보내면 그 사람이 만든 프로젝트와 파일이 팀에 남는지, 누가 이어받는지 정해야 해요(약관 제6조 ⑥은 이용 불가만 적고 있어요).<br>
+      <b>구성원별 사용 크레딧</b>은 약관 제6조 ④에 따라 어드민에게 보여 줘요. 숫자는 예시예요. 구성원별 한도는 두지 않았어요(크레딧-02 미결).<br>
+      <b>시트 추가</b>: 남은 기간만큼 일할 결제하고 크레딧도 같은 비율로 지급해요 (다음 결제일 소멸). 등록 카드(빌링키)로 금액을 바꿔 바로 결제해야 해서 <b>토스 빌링에서 가능한지 확인</b>이 필요해요.<br><b>시트 감소</b>: 다음 결제일부터 적용, 이번 기간 환불 없음. 현재 팀원 수 아래로는 줄일 수 없어요. 두 규칙 모두 약관·환불 정책에 넣어야 해요 (법무 검토).`)}</div>
   </section>`;
 }
 
@@ -1509,14 +1542,30 @@ const ACT = {
   'seat-add'() { completeSeatAdd(); render(); },
   'seat-reduce'() { S.sub.pendingSeats = UI.seatTarget; UI.seatTarget = null; save(); toast(`다음 결제일부터 ${S.sub.pendingSeats}시트로 줄어들어요`); render(); },
   'seat-reduce-cancel'() { S.sub.pendingSeats = null; save(); toast('시트 감소를 취소했어요'); render(); },
-  'member-invite'() {
-    const email = $('#m-email').value.trim();
+  'member-invite'() { ACT._invite($('#m-email').value.trim()); },
+  'invite-demo'() { const pool = ['teammate@studio.kr', 'editor@studio.kr', 'motion@studio.kr', 'producer@studio.kr', 'sound@studio.kr']; ACT._invite(pool.find((x) => !S.members.some((m) => m.email === x) && !(S.invites || []).some((m) => m.email === x)) || ('member' + Date.now() % 1000 + '@studio.kr')); },
+  _invite(email) {
+    S.invites = S.invites || [];
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { UI.errs = { member: '이메일 형식을 확인해 주세요' }; render(); return; }
-    if (S.members.some((m) => m.email === email)) { UI.errs = { member: '이미 초대한 이메일이에요' }; render(); return; }
-    if (S.members.length >= curSeats()) { UI.errs = { member: '시트가 모두 찼어요' }; render(); return; }
-    UI.errs = {}; S.members.push({ email, role: '멤버 (초대됨)' }); save(); toast(`${email}에 초대 메일을 보냈어요`); render();
+    if (S.members.some((m) => m.email === email)) { UI.errs = { member: '이미 구성원이에요' }; render(); return; }
+    if (S.invites.some((m) => m.email === email)) { UI.errs = { member: '이미 초대한 이메일이에요' }; render(); return; }
+    if (S.members.length + S.invites.length >= curSeats()) { UI.errs = { member: '시트가 모두 찼어요' }; render(); return; }
+    UI.errs = {}; S.invites.push({ email, at: new Date() }); save(); toast(`${email}에 초대 메일을 보냈어요 · 시트 1개를 잡아 뒀어요`); render();
   },
-  'member-remove'(el) { S.members.splice(+el.dataset.i, 1); save(); render(); },
+  'invite-resend'(el) { const v = S.invites[+el.dataset.i]; v.at = new Date(); save(); toast(`${v.email}에 다시 보냈어요 · 만료일이 7일 뒤로 바뀌었어요`); render(); },
+  'invite-cancel'(el) { const [v] = S.invites.splice(+el.dataset.i, 1); UI.errs = {}; save(); toast(`${v.email} 초대를 취소했어요 · 시트가 돌아왔어요`); render(); },
+  'invite-accept'(el) { const [v] = S.invites.splice(+el.dataset.i, 1); S.members.push({ email: v.email, role: '구성원' }); save(); toast(`${v.email} 님이 합류했어요`); render(); },
+  'jc-days'(el) { UI.jcDays = +el.dataset.v; render(); },
+  'jc-new'() { const had = !!S.joinCode; S.joinCode = { code: 'JOIN-' + Math.random().toString(36).slice(2, 12).toUpperCase().padEnd(10, 'X'), at: new Date(), days: UI.jcDays || S.joinCode?.days || 30, used: 0 }; save(); toast(had ? '새 코드를 발급했어요 · 이전 코드는 못 써요' : '참여 코드를 발급했어요'); render(); },
+  'jc-copy'() { toast('참여 코드를 복사했어요 (시뮬레이션)'); },
+  'jc-off'() { S.joinCode = null; save(); toast('참여 코드를 껐어요'); render(); },
+  'req-demo'() { S.requests = S.requests || []; const email = ['freelancer@example.com', 'intern@example.com', 'partner@example.com'][S.requests.length % 3]; if (S.requests.some((r) => r.email === email) || S.members.some((m) => m.email === email)) { toast('예시 신청이 이미 있어요'); return; } S.requests.push({ email, at: new Date() }); S.joinCode.used += 1; UI.errs = {}; save(); render(); },
+  'req-approve'(el) {
+    if (S.members.length + (S.invites || []).length >= curSeats()) { UI.errs = { req: '시트가 모두 찼어요. 시트를 늘리거나 대기 중인 초대를 취소한 뒤 승인해 주세요.' }; render(); return; }
+    const [v] = S.requests.splice(+el.dataset.i, 1); S.members.push({ email: v.email, role: '구성원' }); UI.errs = {}; save(); toast(`${v.email} 님을 승인했어요`); render();
+  },
+  'req-reject'(el) { const [v] = S.requests.splice(+el.dataset.i, 1); UI.errs = {}; save(); toast(`${v.email} 님의 신청을 거절했어요`); render(); },
+  'member-remove'(el) { const [v] = S.members.splice(+el.dataset.i, 1); save(); toast(`${v.email} 님을 내보냈어요 · 시트 1개가 비었어요`); render(); },
   adult() { S.adult = true; save(); toast('본인인증이 끝났어요 (시뮬레이션)'); render(); },
   'open-billing'() {
     if (!S.adult) { UI.errs = { consent: '성년 확인(휴대폰 본인인증)을 먼저 해 주세요' }; render(); return; }

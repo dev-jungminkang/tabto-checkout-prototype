@@ -382,6 +382,20 @@ body[data-route=workspace] .hdr, body[data-route=workspace] .ftr { display: none
 /* ───────── 구성원 합류 (12/8) ───────── */
 body[data-route=join] .paper.jn { max-width: 600px; }
 .jn-ctl { margin-bottom: 18px; }
+/* 구성원 · 시트 관리 */
+.st-sum .st-n { font-size: 22px; margin-left: 6px; }
+.st-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .12); }
+.st-bar i { display: block; height: 100%; }
+.st-bar i.m, .dot.m { background: #22c55e; }
+.st-bar i.v, .dot.v { background: #f59e0b; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.dot.f { background: rgba(255, 255, 255, .25); }
+.sim-b { border-style: dashed !important; color: #eab308 !important; border-color: #eab308 !important; }
+.iv-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.iv-act { display: flex; flex-wrap: wrap; gap: 6px; }
+.jc-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.jc-box code { padding: 8px 14px; border-radius: 10px; background: rgba(255, 255, 255, .08); font-size: 16px; letter-spacing: .06em; font-weight: 700; }
+.h4 { font-size: 14px; font-weight: 700; }
 /* 사업자 지출증빙 */
 .bz-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .bz-g label { display: grid; gap: 6px; font-size: 12px; }

@@ -271,6 +271,7 @@ input, select { font-family: inherit; }
 .stepper button { width: 34px; height: 34px; border-radius: 9px; border: 0; background: transparent; color: var(--text); font-size: 18px; line-height: 1; cursor: pointer; }
 .stepper button:hover:not([disabled]) { background: var(--line); }
 .stepper button[disabled] { opacity: 0.3; cursor: not-allowed; }
+.stepper button.at-min { opacity: 0.3; }
 .stepper span { min-width: 64px; font-size: 14px; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px; line-height: 1.1; }
 .stepper span b { font-size: 18px; font-weight: 600; }
 .stepper span i { flex-basis: 100%; text-align: center; font-style: normal; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }

@@ -111,7 +111,7 @@ const SIX_MONTH_NOTE = '6개월 (경영관리본부 승인 전 검토안)';
 
 /* 시트 조절 (−/+) — 2~30시트, 30시트에서 + 막고 엔터프라이즈 안내 (정책 제2조 ③) */
 const stepper = (n, act, max = SEAT.max) => `<div class="stepper">
-  <button data-act="${act}" data-d="-1" ${n <= SEAT.min ? 'disabled' : ''} aria-label="시트 한 개 줄이기">−</button>
+  <button data-act="${act}" data-d="-1" ${n <= SEAT.min ? (act === 'seats' ? 'class="at-min" aria-disabled="true"' : 'disabled') : ''} aria-label="시트 한 개 줄이기">−</button>
   <span><b>${n}</b>시트${n >= max ? '<i>max</i>' : ''}</span>
   <button data-act="${act}" data-d="1" ${n >= max ? 'disabled' : ''} aria-label="시트 한 개 늘리기">+</button></div>`;
 const entHint = (n) => (n >= SEAT.max
@@ -130,9 +130,11 @@ function teamCard() {
     <div class="tiny dim">공급가 ${won(SEAT.supply)} + 부가세 ${won(seatPay - SEAT.supply)} · 시트마다 매월 ${fmt(SEAT.credits)}C</div>
     <div class="seat-box">
       <div class="between"><span class="small muted">시트 수</span>${stepper(n, 'seats')}</div>
+      <div class="seat-min">최소 ${SEAT.min}시트부터예요. 혼자 쓰더라도 ${SEAT.min}시트(월 ${won(seatPrice(SEAT.min).price)})를 결제해요.</div>
       <div class="kv"><span>월 결제금액</span><span><b>${won(q.price)}</b> <span class="tiny dim">(공급가 ${won(q.supply)} + 부가세 ${won(q.vat)})</span></span></div>
       <div class="kv"><span>매월 구독 크레딧</span><span><b>${fmt(q.credits)}C</b> <span class="tiny dim">(시트당 ${fmt(SEAT.credits)}C · 팀 공용)</span></span></div>
       <div class="kv"><span>스토리지</span><span><b>${n * SEAT.storageGb}GB</b> <span class="tiny dim">(구성원마다 ${SEAT.storageGb}GB)</span></span></div>
+      <div class="est-inline">${fmt(q.credits)}C로 만들 수 있는 양 · ${estLine(q.credits)}<span>참고용 추정치예요. 모델·해상도·길이에 따라 달라져요.</span></div>
     </div>
     ${entHint(n)}
     <ul class="feat">
@@ -423,6 +425,7 @@ function vCheckout() {
   const e = UI.errs;
   const seatPay = SEAT.supply * 1.1;
   const team = isTeam();
+  const phone = UI.adultMode === 'phone';
   return `<div class="stage"><div class="paper co">${prog('checkout')}
     <div class="co-grid">
     <div class="co-main">
@@ -448,7 +451,8 @@ function vCheckout() {
         </ul>
       </div>
       <div class="mt16">${memo(`<b>UX-02 · 반영 (12/8)</b> 왼쪽은 주문 내용과 확인 사항, 오른쪽은 금액·성년 확인·동의·결제 버튼이에요. 오른쪽은 스크롤해도 따라와서 버튼이 항상 보여요. 좁은 화면에서는 한 줄로 쌓여요.<br>
-        <b>결제-01 · 08 · 미결</b> 성년 확인을 오른쪽 첫 단계로 올렸어요. 약관 제5조 ③(첫 결제·결제수단 등록 전 휴대폰 본인인증)을 따른 자리이고, 넣을지와 인증 업체는 아직 정해지지 않았어요.<br>
+        <b>결제-01 · 08 · 미결</b> 성년 확인의 기본을 <b>체크 한 줄("만 19세 이상이에요")</b>로 바꿨어요. 휴대폰 본인인증은 조사한 타사 8곳에 없는 단계라 결제 직전 이탈이 가장 클 곳이에요. 약관 제5조 ③은 지금 휴대폰 본인인증을 적고 있어서, 체크로 바꾸려면 조항을 고쳐야 해요(정책·법무). 위 검토 스위치로 두 방식을 비교할 수 있어요.<br>
+        <b>결제-11 · 미결</b> 필수 동의를 3개에서 2개로 줄였어요. "자동 결제 동의"와 "매월 자동 갱신"을 한 문장으로 합쳤어요. 토스 이용계약(자동결제 약관 동의)과 전자상거래법상 따로 받아야 하는지 토스·법무 확인이 필요해요.<br>
         <b>확인 사항 5줄은 줄이지 않았어요.</b> 정책 제2조 ④가 금액 산정 기준, 시트 변경 과금 방식, 자동결제, 크레딧 유효기간, 청약철회·환불 규정을 결제 화면에서 확인할 수 있게 하라고 정해서예요. 굵은 3줄은 약관의 중요 조항이에요 (정책 제7조 ①, 제10조 ①, 제5조 ②).<br>
         <b>결제-02 · 05 · 06 · 07 · 09 · 반영</b> 해지 경로, 크레딧 유효 날짜, 말일 결제 안내(결제일 29~31일일 때), 시트 추가 즉시 결제 안내, 결제하는 어드민 줄은 그대로예요.<br>
         <b>결제-03 · 미결</b> 동의 항목은 「유료서비스·환불 정책」 한 문서 기준이에요.<br>
@@ -464,23 +468,24 @@ function vCheckout() {
         <p class="co-next">다음 결제 ${ymd(next)} · 매월 ${won(p.price)} 자동 결제</p>
       </div>
 
-      <div class="co-step ${S.adult ? 'ok' : ''}">
+      <div class="co-switch"><b>검토 스위치</b> 성년 확인 <span class="sg"><button class="${phone ? '' : 'on'}" data-act="adult-mode" data-v="check">체크로 확인</button><button class="${phone ? 'on' : ''}" data-act="adult-mode" data-v="phone">휴대폰 본인인증</button></span></div>
+      ${phone ? `<div class="co-step ${S.adult ? 'ok' : ''}">
         <div class="co-step-t"><i>1</i> 성년 확인</div>
         ${S.adult ? '<span class="badge b-g">휴대폰 본인인증 완료</span>' : `<button class="btn btn-dark btn-block" data-act="adult">휴대폰 본인인증 (시뮬레이션)</button><p class="small muted">결제는 만 19세 이상 어드민만 할 수 있어요.</p>`}
-      </div>
+      </div>` : ''}
 
       <div class="co-step">
-        <div class="co-step-t"><i>2</i> 동의</div>
+        <div class="co-step-t">${phone ? '<i>2</i> ' : ''}동의</div>
         <div class="consent">
           <label class="chk all"><input type="checkbox" id="c-all" data-act="consent-all"> 아래 내용에 모두 동의</label>
-          <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 주문 내용과 확인 사항을 읽었고, 매월 ${won(p.price)}(VAT 포함)이 등록 카드로 자동 결제되는 데 동의해요</span></label>
-          <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 구독은 해지하기 전까지 매월 자동으로 갱신돼요</span></label>
+          ${phone ? '' : '<label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 만 19세 이상이에요</span></label>'}
+          <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 주문 내용과 확인 사항을 읽었고, 해지하기 전까지 매월 ${won(p.price)}(VAT 포함)이 등록 카드로 자동 결제되는 데 동의해요</span></label>
           <label class="chk"><input type="checkbox" class="c-req"><span><span class="req">[필수]</span> 유료서비스·환불 정책에 동의해요</span><a href="#/refund" target="_blank">보기</a></label>
         </div>
       </div>
 
       <div class="err co-err">${e.consent || ''}</div>
-      <button class="btn btn-grad btn-block ${S.adult ? '' : 'wait'}" data-act="open-billing">카드 등록하고 ${won(p.price)} 결제</button>
+      <button class="btn btn-grad btn-block ${!phone || S.adult ? '' : 'wait'}" data-act="open-billing">카드 등록하고 ${won(p.price)} 결제</button>
       <p class="renew">결제하면 오늘 ${p.credits ? `${fmt(p.credits)}C가 바로 들어와요. ` : ''}결제 내용과 환불 규정은 결제 후 이메일로도 보내 드려요.</p>
     </aside>
     </div>
@@ -565,6 +570,8 @@ function vSubscribed() {
 function payCheck(amount) {
   const c = S.charge;
   let src, key, label, auth;
+  /* 결제-10 가정: 구독에 등록한 카드(빌링키)로 충전을 바로 결제 — 카드사 선택·환금성 한도 확인 없음 */
+  if (c.method === 'saved' && S.sub) return { ok: true, reason: '', auth: '추가 인증 없음', label: `등록 카드 ****${S.sub.last4}`, key: 'saved', used: 0, src: {} };
   if (c.method === 'card') { src = CARDS.find((x) => x.n === c.issuer); key = 'card:' + src.n; label = `${src.n}카드`; auth = src.auth(amount); }
   else if (c.method === 'easy') { src = EASY.find((x) => x.k === c.easy); key = 'easy:' + src.k; label = `${src.n} 머니`; auth = src.auth; }
   else { src = BANKS.find((x) => x.k === c.bank); key = 'bank:' + src.k; label = src.n; auth = src.auth; }
@@ -900,16 +907,16 @@ function seatCalc(target) {
   return { n, add, left, total, now, addSupply, vat, amount: addSupply + vat, credits: Math.round((add * SEAT.credits * ratio) / 100) * 100 };
 }
 /* 금액 표기: 공급가를 크게, VAT 포함 금액을 옆에 작게 (상품 페이지와 같은 기준) */
-const supplyVat = (supply) => `${won(supply)} <span class="tiny dim">(VAT 포함 ${won(supply * 1.1)})</span>`;
+const supplyVat = (supply) => `${won(supply * 1.1)} <span class="tiny dim">(VAT 포함 · 공급가 ${won(supply)})</span>`; // 요금-02: VAT 포함 금액을 먼저
 function seatCompare(n, target) {
   const a = seatPrice(n), b = seatPrice(target);
   const d = b.supply - a.supply;
   return `<div class="cmp-row">
-      <div><span>현재</span><b>월 ${won(a.supply)}</b><i>${n}명 × ${won(SEAT.supply)} · VAT 포함 ${won(a.price)} · 매월 ${fmt(a.credits)}C</i></div>
+      <div><span>현재</span><b>월 ${won(a.price)}</b><i>${n}시트 × ${won(SEAT.supply * 1.1)} (VAT 포함) · 공급가 ${won(a.supply)} · 매월 ${fmt(a.credits)}C</i></div>
       <div class="cmp-arrow">→</div>
-      <div><span>변경 후</span><b>월 ${won(b.supply)}</b><i>${target}명 × ${won(SEAT.supply)} · VAT 포함 ${won(b.price)} · 매월 ${fmt(b.credits)}C</i></div>
+      <div><span>변경 후</span><b>월 ${won(b.price)}</b><i>${target}시트 × ${won(SEAT.supply * 1.1)} (VAT 포함) · 공급가 ${won(b.supply)} · 매월 ${fmt(b.credits)}C</i></div>
     </div>
-    <div class="cmp-diff ${d > 0 ? 'up' : 'down'}">월 ${won(Math.abs(d))} ${d > 0 ? '늘어요' : '줄어요'} <span class="tiny">(VAT 포함 ${won(Math.abs(d) * 1.1)} · 크레딧 매월 ${d > 0 ? '+' : '−'}${fmt(Math.abs(b.credits - a.credits))}C)</span></div>`;
+    <div class="cmp-diff ${d > 0 ? 'up' : 'down'}">월 ${won(Math.abs(d) * 1.1)} ${d > 0 ? '늘어요' : '줄어요'} <span class="tiny">(VAT 포함 · 공급가 ${won(Math.abs(d))} · 크레딧 매월 ${d > 0 ? '+' : '−'}${fmt(Math.abs(b.credits - a.credits))}C)</span></div>`;
 }
 
 function vSeats() {
@@ -923,6 +930,7 @@ function vSeats() {
   const full = usedSeats >= n;
   const freeSeats = Math.max(0, n - usedSeats);
   const e = UI.errs;
+  const canAdd = n < SEAT.max, c1 = seatCalc(n + 1); // 시트가 찼을 때 초대 자리에서 바로 1시트 추가
 
   let change = '';
   if (target > n) {
@@ -961,7 +969,7 @@ function vSeats() {
       <div class="st-bar mt8"><i class="m" style="width:${pct(S.members.length)}%"></i><i class="v" style="width:${pct(inv.length)}%"></i></div>
       <div class="row tiny muted mt8" style="gap:16px;flex-wrap:wrap"><span><i class="dot m"></i>구성원</span><span><i class="dot v"></i>대기 중인 초대 (시트를 잡아 둠 · 7일 뒤 자동 만료)</span><span><i class="dot f"></i>남은 시트</span></div>
     </div>
-    <p class="lead">매월 ${fmt(n * SEAT.credits)}C · 다음 결제 ${ymd(S.sub.next)} ${won(seatPrice(nextSeats()).supply)} <span class="small muted">(VAT 포함 ${won(seatPrice(nextSeats()).price)})</span></p>
+    <p class="lead">매월 ${fmt(n * SEAT.credits)}C · 다음 결제 ${ymd(S.sub.next)} ${won(seatPrice(nextSeats()).price)} <span class="small muted">(VAT 포함 · 공급가 ${won(seatPrice(nextSeats()).supply)})</span></p>
     ${S.sub.pendingSeats ? `<div class="panel mt16 warn-panel"><div class="between" style="flex-wrap:wrap;gap:8px"><span class="small">다음 결제일 ${ymd(S.sub.next)}부터 <b>${S.sub.pendingSeats}시트</b>로 줄어들어요.</span><button class="btn btn-g btn-sm" data-act="seat-reduce-cancel">감소 취소</button></div></div>` : ''}
     <div class="grid g2 mt24" style="align-items:start">
       <div class="panel">
@@ -975,9 +983,17 @@ function vSeats() {
       <div class="panel">
         <div class="between"><div class="h3">이메일로 초대</div><span class="badge b-g">기본</span></div>
         <p class="small muted" style="margin:4px 0 12px">초대를 보내면 그 사람 몫으로 시트 하나를 잡아 둬요. 초대받은 사람은 메일의 링크로 계정을 만들면 바로 합류해요.</p>
-        <div class="row" style="gap:8px"><input class="inp" id="m-email" type="email" placeholder="teammate@company.com" ${full ? 'disabled' : ''} style="flex:1"><button class="btn btn-o btn-sm" data-act="member-invite" ${full ? 'disabled' : ''}>초대 보내기</button></div>
+        <div class="row" style="gap:8px"><input class="inp" id="m-email" type="email" placeholder="teammate@company.com" ${full && !canAdd ? 'disabled' : ''} style="flex:1"><button class="btn btn-o btn-sm" data-act="member-invite" ${full ? 'disabled' : ''}>초대 보내기</button></div>
         <div class="err">${e.member || ''}</div>
-        ${full ? `<div class="tiny mt8" style="color:var(--amber)">시트가 모두 찼어요. 더 초대하려면 왼쪽에서 시트를 늘리거나 대기 중인 초대를 취소해 주세요.</div>` : `<div class="row mt8" style="gap:8px;align-items:center"><span class="tiny dim">남은 시트 ${freeSeats}개</span><button class="btn btn-g btn-sm sim-b" data-act="invite-demo">예시 이메일로 초대 (시뮬레이션)</button></div>`}
+        ${full && canAdd ? `<div class="change-box iv-add">
+          <div class="small"><b>시트가 모두 찼어요.</b> 시트 1개를 추가하면서 바로 초대할 수 있어요.</div>
+          <div class="kv"><span>오늘 추가 결제 (남은 ${c1.left}/${c1.total}일)</span><span><b>${won(c1.amount)}</b> <span class="tiny dim">VAT 포함</span></span></div>
+          <div class="kv"><span>오늘 지급 크레딧</span><span><b>${fmt(c1.credits)}C</b> <span class="tiny dim">${ymd(addDays(S.sub.next, -1))}까지</span></span></div>
+          <div class="kv"><span>${ymd(S.sub.next)}부터 월 결제액</span><span>${supplyVat(seatPrice(n + 1).supply)}</span></div>
+          <label class="row small" style="align-items:flex-start;gap:8px;cursor:pointer"><input type="checkbox" id="iv-agree" style="accent-color:var(--orange);margin-top:4px"> <span>[필수] 위 금액이 등록 카드 ****${esc(S.sub.last4)}로 바로 결제되는 데 동의해요</span></label>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-o btn-sm" data-act="invite-add-seat">1시트 추가하고 초대 보내기</button><button class="btn btn-g btn-sm sim-b" data-act="invite-add-seat" data-demo="1">예시 이메일로 (시뮬레이션)</button></div>
+          <div class="tiny dim">대기 중인 초대를 취소해도 시트가 비어요.</div>
+        </div>` : full ? `<div class="tiny mt8" style="color:var(--amber)">시트가 ${SEAT.max}개로 가득 찼어요. 더 늘리려면 엔터프라이즈 문의가 필요해요.</div>` :`<div class="row mt8" style="gap:8px;align-items:center"><span class="tiny dim">남은 시트 ${freeSeats}개</span><button class="btn btn-g btn-sm sim-b" data-act="invite-demo">예시 이메일로 초대 (시뮬레이션)</button></div>`}
         <div class="h4 mt24">대기 중인 초대 ${inv.length}건</div>
         ${inv.length ? `<div class="iv-list mt8">${inviteRows}</div>` : '<div class="tiny dim mt8">아직 보낸 초대가 없어요</div>'}
       </div>
@@ -998,6 +1014,7 @@ function vSeats() {
       <div class="err">${e.req || ''}</div>
     </div>
     <div class="mt24">${memo(`<b>합류-01 · 05 결정(12/8) 반영</b> 초대 메일이 기본이고 참여 코드는 보조예요. 초대는 시트를 잡아 두고 7일 뒤 자동 만료, 취소하면 바로 돌아와요. 그래서 “사용 중인 시트”는 구성원 + 대기 중인 초대예요. 참여 코드로 온 사람은 가입 신청 목록에서 승인·거절해요(약관 제6조 ②). 화면 구성은 실서비스 설정 › 조직의 Members · New Users(참여 코드, 유효 기간 기본 30일)를 따랐어요.<br>
+      <b>12/8 UX 수정</b> 시트가 찼을 때 초대 칸에서 바로 "1시트 추가하고 초대"를 할 수 있게 했어요. 일할 요금·지급 크레딧·다음 달 결제액을 보여 주고 체크 동의를 받아요(정책 제4조). 금액은 VAT 포함을 먼저 적어요(요금-02).<br>
       <b>시트-03 · 미결</b> 시트를 줄일 때 구성원 + 대기 초대 수보다 적게는 못 줄이게 막았어요. 정책 제5조에는 이 경우가 없어요. Runway는 막지 않고 가장 늦게 들어온 사람부터 자동으로 뷰어로 내려요.<br>
       <b>시트-04 · 미결</b> 구성원을 내보내면 그 사람이 만든 프로젝트와 파일이 팀에 남는지, 누가 이어받는지 정해야 해요(약관 제6조 ⑥은 이용 불가만 적고 있어요).<br>
       <b>구성원별 사용 크레딧</b>은 약관 제6조 ④에 따라 어드민에게 보여 줘요. 숫자는 예시예요. 구성원별 한도는 두지 않았어요(크레딧-02 미결).<br>
@@ -1536,7 +1553,7 @@ const ACT = {
     UI.errs = {};
     S.team = { name, kind: $('#f-kind').value }; save(); go('checkout');
   },
-  seats(el) { S.seats = clampSeats((S.seats || SEAT.def) + +el.dataset.d); save(); render(); },
+  seats(el) { if (+el.dataset.d < 0 && (S.seats || SEAT.def) <= SEAT.min) { toast(`팀 플랜은 ${SEAT.min}시트부터예요`); return; } S.seats = clampSeats((S.seats || SEAT.def) + +el.dataset.d); save(); render(); },
   'seat-target'(el) {
     const min = Math.max(SEAT.min, S.members.length);
     UI.seatTarget = Math.max(min, Math.min(SEAT.max, (UI.seatTarget ?? curSeats()) + +el.dataset.d)); render();
@@ -1555,6 +1572,15 @@ const ACT = {
     if (S.members.length + S.invites.length >= curSeats()) { UI.errs = { member: '시트가 모두 찼어요' }; render(); return; }
     UI.errs = {}; S.invites.push({ email, at: new Date() }); save(); toast(`${email}에 초대 메일을 보냈어요 · 시트 1개를 잡아 뒀어요`); render();
   },
+  'invite-add-seat'(el) {
+    const pool = ['teammate@studio.kr', 'editor@studio.kr', 'motion@studio.kr', 'producer@studio.kr', 'sound@studio.kr'];
+    const taken = (x) => S.members.some((m) => m.email === x) || (S.invites || []).some((m) => m.email === x);
+    const email = el.dataset.demo ? (pool.find((x) => !taken(x)) || ('member' + (Date.now() % 1000) + '@studio.kr')) : $('#m-email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { UI.errs = { member: '초대할 이메일을 먼저 넣어 주세요' }; render(); return; }
+    if (taken(email)) { UI.errs = { member: '이미 구성원이거나 초대한 이메일이에요' }; render(); return; }
+    if (!$('#iv-agree').checked) { UI.errs = { member: '추가 결제에 동의해 주세요' }; render(); return; }
+    UI.seatTarget = curSeats() + 1; completeSeatAdd(); ACT._invite(email);
+  },
   'invite-resend'(el) { const v = S.invites[+el.dataset.i]; v.at = new Date(); save(); toast(`${v.email}에 다시 보냈어요 · 만료일이 7일 뒤로 바뀌었어요`); render(); },
   'invite-cancel'(el) { const [v] = S.invites.splice(+el.dataset.i, 1); UI.errs = {}; save(); toast(`${v.email} 초대를 취소했어요 · 시트가 돌아왔어요`); render(); },
   'invite-accept'(el) { const [v] = S.invites.splice(+el.dataset.i, 1); S.members.push({ email: v.email, role: '구성원' }); save(); toast(`${v.email} 님이 합류했어요`); render(); },
@@ -1569,9 +1595,10 @@ const ACT = {
   },
   'req-reject'(el) { const [v] = S.requests.splice(+el.dataset.i, 1); UI.errs = {}; save(); toast(`${v.email} 님의 신청을 거절했어요`); render(); },
   'member-remove'(el) { const [v] = S.members.splice(+el.dataset.i, 1); save(); toast(`${v.email} 님을 내보냈어요 · 시트 1개가 비었어요`); render(); },
+  'adult-mode'(el) { UI.adultMode = el.dataset.v; UI.errs = {}; render(); },
   adult() { S.adult = true; save(); toast('본인인증이 끝났어요 (시뮬레이션)'); render(); },
   'open-billing'() {
-    if (!S.adult) { UI.errs = { consent: '성년 확인(휴대폰 본인인증)을 먼저 해 주세요' }; render(); return; }
+    if (UI.adultMode === 'phone' && !S.adult) { UI.errs = { consent: '성년 확인(휴대폰 본인인증)을 먼저 해 주세요' }; render(); return; }
     if ([...document.querySelectorAll('.c-req')].some((c) => !c.checked)) { UI.errs = { consent: '필수 항목에 모두 동의해 주세요' }; render(); return; }
     UI.errs = {}; UI.modal = { type: 'billing', step: 1 }; render();
   },

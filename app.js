@@ -92,7 +92,7 @@ function plan() {
 }
 const isTeam = () => S.persona === 't';
 const isEnt = () => S.persona === 'e';
-const balance = () => S.grants.filter((g) => g.left > 0 && new Date(g.exp) > new Date()).reduce((a, g) => a + g.left, 0);
+const balance = () => S.grants.filter((g) => g.left > 0 && !g.hold && new Date(g.exp) > new Date()).reduce((a, g) => a + g.left, 0);
 
 function go(route) { if (location.hash === '#/' + route) render(); else location.hash = '#/' + route; }
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
@@ -580,7 +580,7 @@ const AMT = { min: 50000, max: 1000000, step: 10000, def: 100000 };
 const QUICK_SUPPLY = Math.floor(BANKS.find((b) => b.k === 'quick').per / 1.1 / AMT.step) * AMT.step; // VAT 포함 30만 원 이하가 되는 가장 큰 공급가
 function chargeItem() {
   if (isTeam()) {
-    const s = Math.max(AMT.min, Math.min(AMT.max, S.charge.amt || AMT.def));
+    const s = Math.max(CH.min, Math.min(CH.max, Math.round((S.charge.amt || AMT.def) / CH.step) * CH.step)); // 정책 제6조: 1,000C 단위
     return { supply: s, pay: Math.round(s * 1.1), credits: s, bonus: null };
   }
   const packs = PACKS[S.persona];
@@ -639,7 +639,7 @@ function updateChargeLive() {
   const r = document.getElementById('amt-range'); if (r) r.style.setProperty('--p', pct(k.supply) + '%');
 }
 
-function vCharge() {
+function vChargeOld() {
   if (!S.user) { setTimeout(() => go('signup')); return ''; }
   const p = plan();
   if (S.sub?.trial || p?.id === 'free') return `<section class="sec narrow"><h1 class="h2">체험 중에는 충전할 수 없어요</h1><p class="lead">Free Trial은 별도 충전을 허용하지 않아요. Basic 또는 Plus를 구독하면 충전할 수 있어요.</p><button class="btn btn-o mt24" data-go="pricing">플랜 보기</button></section>`;
@@ -730,8 +730,9 @@ function completePay() {
   const chk = payCheck(k.pay);
   const now = new Date();
   S.used[chk.key] = (S.used[chk.key] || 0) + k.pay;
-  S.grants.push({ id: 'g' + Date.now(), src: 'topup', label: '크레딧 충전', amount: k.credits, left: k.credits, at: now, exp: addMonths(now, 6) });
-  S.orders.unshift({ at: now, kind: '충전', name: `크레딧 ${fmt(k.credits)}C`, amount: k.pay, method: chk.label, mid: '환금성 MID' });
+  const gid = 'g' + Date.now();
+  S.grants.push({ id: gid, src: 'topup', label: '크레딧 충전', amount: k.credits, left: k.credits, at: now, exp: addMonths(now, 6) });
+  S.orders.unshift({ at: now, kind: '충전', name: `크레딧 ${fmt(k.credits)}C`, amount: k.pay, method: chk.label, mid: '환금성 MID', gid });
   UI.lastPay = { ...k, label: chk.label, at: now };
   save();
 }
@@ -786,7 +787,9 @@ function estimateList(credits, run) {
 function spend(cost, name) {
   if (balance() < cost) return false;
   let need = cost;
-  const live = S.grants.filter((g) => g.left > 0 && new Date(g.exp) > new Date()).sort((a, b) => new Date(a.exp) - new Date(b.exp));
+  /* 정책 제7조: 구독 → 무상 → 충전 순, 같은 종류는 만료가 빠른 것부터 */
+  const rank = (g) => (g.src === 'topup' || g.src === 'contract' ? 2 : g.src === 'bonus' ? 1 : 0);
+  const live = S.grants.filter((g) => g.left > 0 && !g.hold && new Date(g.exp) > new Date()).sort((a, b) => rank(a) - rank(b) || new Date(a.exp) - new Date(b.exp));
   const from = [];
   for (const g of live) { if (!need) break; const take = Math.min(g.left, need); g.left -= take; need -= take; from.push(`${g.src === 'topup' ? '충전' : g.src === 'contract' ? '계약' : g.src === 'trial' ? '체험' : g.src === 'seat' ? '시트 추가' : '구독'} ${fmt(take)}C`); }
   S.usage.unshift({ at: new Date(), name, cost, from: from.join(' + ') });
@@ -794,7 +797,7 @@ function spend(cost, name) {
   return true;
 }
 
-function vCredits() {
+function vCreditsOld() {
   if (!S.user) { setTimeout(() => go('signup')); return ''; }
   const p = plan();
   const bal = balance();
@@ -1615,7 +1618,7 @@ const ACT = {
   },
   'pay-auth'() {
     UI.modal.step = 2; render();
-    setTimeout(() => { if (UI.modal?.type === 'pay') { completePay(); UI.modal = null; go('paid'); } }, 1300);
+    setTimeout(() => { if (UI.modal?.type === 'pay') { completePay(); UI.modal = null; if (isTeam()) { BL().flash = `${fmt(UI.lastPay.credits)}C를 충전했어요. ${ymd(addMonths(UI.lastPay.at, 6))}까지 쓸 수 있어요.`; go('credits'); } else go('paid'); } }, 1300);
   },
   run(el) {
     const t = MODELS[+el.dataset.i]; if (!t?.c) return;
@@ -1666,6 +1669,7 @@ const ACT = {
   jump(el) { jump(+el.dataset.n); },
   reset() { const keep = { persona: S.persona, act: S.act }; S = { ...DEF(), ...keep }; save(); UI.modal = null; UI.errs = {}; UI.signupPhase = 'form'; UI.lastPay = null; go('home'); },
 };
+Object.assign(ACT, BL_ACT);
 function readEntForm() {
   const v = (id) => ($(id) ? $(id).value.trim() : '');
   return { company: v('#e-company'), biz: v('#e-biz'), name: v('#e-name'), email: v('#e-email'), phone: v('#e-phone'), seats: v('#e-seats'), msg: v('#e-msg') };

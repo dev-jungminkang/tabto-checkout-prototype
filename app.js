@@ -75,6 +75,7 @@ const ENT_AMOUNTS = [
 const ENT_BONUS = 10;
 let S = load();
 /* 개인 구매자는 선택지에서 뺐다(12/8). 예전 탭에 남은 상태는 팀으로 돌린다 */
+S.act = 'a'; /* "결제 후 활성화" 비교는 뺐다(12/8). 인증만 끝나면 바로 활성화 */
 if (S.persona === 'p') { S.persona = 't'; if (S.plan && S.plan !== 'team') S.plan = null; }
 const UI = { signupPhase: 'form', modal: null, step: 1, lastPay: null, errs: {} };
 
@@ -97,11 +98,11 @@ const isTeam = () => S.persona === 't';
 function afterVerify() {
   const p = plan();
   if (isEnt()) return 'enterprise';
-  if (!p) return 'workspace';
+  if (!p) return 'pricing'; /* 가입 먼저, 요금제는 그 뒤 (진입-01 변경) */
   if (p.id === 'free') return 'activate';
   S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save();
   if (S.sub && !S.sub.trial) return 'workspace';
-  return isTeam() ? (S.team ? 'checkout' : 'team') : 'checkout';
+  return 'checkout';
 }
 const isEnt = () => S.persona === 'e';
 const balance = () => S.grants.filter((g) => g.left > 0 && !g.hold && new Date(g.exp) > new Date()).reduce((a, g) => a + g.left, 0);
@@ -112,7 +113,7 @@ const memo = (html) => `<div class="memo"><b>검토 메모</b> · ${html}</div>`
 
 /* 구매 경로 진행 바 (가입 → 활성화 → (팀) → 결제 동의 → 카드 등록) */
 function prog(at) {
-  const groups = isTeam() ? [['계정', ['signup', 'activate']], ['팀', ['team']], ['결제', ['checkout', 'billing']]] : [['계정', ['signup', 'activate']], ['결제', ['checkout', 'billing']]];
+  const groups = [['계정', ['signup', 'activate']], ['결제', ['checkout', 'billing']]];
   const i = groups.findIndex((g) => g[1].includes(at));
   return `<ol class="prog2">${groups.map((g, k) => `<li class="${k < i ? 'done' : k === i ? 'on' : ''}"><i>${k < i ? '✓' : k + 1}</i>${g[0]}</li>`).join('')}</ol>`;
 }
@@ -265,10 +266,10 @@ function vHome() {
     </div>
     <div class="hero-reel"><div class="au-note"><div class="fk"><b>검토용 · 가입 전에 오는 사람은 세 종류예요</b>
         <div class="fk-g">
-          <div class="fk-c"><em>1</em><strong>팀을 살 사람</strong><p>어드민이 될 사람이에요. 요금제를 보고 가입한 뒤 팀을 만들고 결제해요.</p><small>워크스페이스 시작 → 요금제 → 가입 → 팀 만들기 → 결제</small><button data-go="pricing">이 길로 보기</button></div>
+          <div class="fk-c"><em>1</em><strong>팀을 살 사람</strong><p>어드민이 될 사람이에요. 먼저 가입하고, 요금제를 고른 뒤 결제해요. 팀은 결제하면서 만들어져요.</p><small>워크스페이스 시작 → 가입 → 요금제 → 결제</small><button data-go="signup">이 길로 보기</button></div>
           <div class="fk-c"><em>2</em><strong>초대받은 구성원</strong><p>어드민이 보낸 초대 메일이나 참여 코드로 와요. 결제하지 않아요.</p><small>초대 메일 링크 → 계정 만들기 → 작업공간</small><button data-go="join">이 길로 보기</button></div>
           <div class="fk-c"><em>3</em><strong>이미 회원인 사람</strong><p>어드민·구성원·플랜 없는 회원이 다시 들어와요. 사람마다 도착하는 곳이 달라요.</p><small>로그인 → 작업공간</small><button data-go="login">이 길로 보기</button></div>
-        </div></div>${memo('<b>진입-01 · 결정 (12/8)</b> 실서비스 첫 화면에는 요금제로 가는 길이 없어요. 상단 메뉴에 <b>요금제</b>를 추가하고, <b>워크스페이스 시작</b> 버튼은 가입 모달 대신 요금 페이지로 보내요. 로그인은 지금처럼 로그인 모달이에요. 그 밖의 첫 화면 구성은 기존 그대로예요.')}</div></div>
+        </div></div>${memo('<b>진입-01 · 변경 (12/8 오후)</b> 순서를 <b>가입 먼저, 요금제는 그 뒤</b>로 바꿨어요. <b>워크스페이스 시작</b> 버튼은 실서비스처럼 가입으로 가고, 이메일 인증이 끝나면 요금 페이지가 열려요. 상단 메뉴의 <b>요금제</b>는 그대로 있어서 가입 전에도 볼 수 있고, 거기서 플랜을 먼저 고르면 가입 뒤 요금 페이지를 건너뛰어요. 로그인은 지금처럼 로그인 모달이에요. 그 밖의 첫 화면 구성은 기존 그대로예요.')}</div></div>
   </section>`;
 }
 
@@ -346,11 +347,11 @@ function vLogin() {
     <div class="au-err">${L.err}</div>
     ${L.err && L.who === 'unverified' ? `<button class="au-ghost" data-act="login-resend">인증 메일 다시 보내기</button>${L.resent ? '<p class="lg-ok">인증 메일을 다시 보냈습니다.</p>' : ''}` : ''}
     <button class="au-submit" data-act="login-submit">로그인 (시뮬레이션)</button>
-    <p class="au-foot">처음 오셨나요? <a href="#/pricing">계정 만들기</a></p>
+    <p class="au-foot">처음 오셨나요? <a href="#/signup">계정 만들기</a></p>
     <p class="au-foot" style="margin-top:6px">팀에 초대받았나요? <a href="#/join">팀에 합류하기</a></p>`;
   const note = memo(`<b>가입-03 · 미결</b> 프로토타입에 로그인 화면이 없어서 헤더의 “로그인”이 가입 폼으로 갔어요. 실서비스 로그인 화면(N_Login)을 그대로 옮기고 헤더·가입 폼·합류 화면의 “로그인”을 여기로 이었어요. 화면 모양·문구·오류 메시지는 기존 그대로예요.<br>
     <b>로그인 뒤에 가는 곳</b> 실서비스는 모두 작업공간으로 보내고, 소속 조직이 없는 계정만 참여 코드 입력으로 보내요. 팀 시트를 팔면 같은 작업공간이라도 사람마다 보이는 것이 달라요: 어드민은 크레딧·결제 관리, 구성원은 크레딧 잔액만, 플랜 없는 회원은 요금제 안내. 위 스위치로 다섯 경우를 볼 수 있어요.<br>
-    <b>바꾼 곳 한 군데</b> “처음 오셨나요? 계정 만들기”는 실서비스에서 가입 폼으로 가지만, 진입-01 결정(가입 전에 요금제를 먼저 본다)에 맞춰 요금 페이지로 보냈어요. “팀에 합류하기” 줄은 새로 넣었어요(합류-01).<br>
+    <b>“처음 오셨나요? 계정 만들기”</b>는 실서비스와 같이 가입 폼으로 가요(진입-01 변경: 가입 먼저, 요금제는 그 뒤). “팀에 합류하기” 줄은 새로 넣었어요(합류-01).<br>
     <b>가입-04 · 결정(12/8)</b> 플랜 없이 가입한 회원도 <b>승인 대기 없이 바로 들여보내요</b>. 작업공간의 “구독 전” 보기로 가고, 크레딧이 없어 생성은 못 하며 “요금제 보기”만 보여요. 무료 크레딧은 주지 않아요. 실서비스는 가입 뒤 항상 관리자 승인 대기라서 이 단계를 없애는 개발이 필요해요.`);
   return `<div class="au-scene"><div class="au-overlay"><div class="au-stack">
       <div class="au-card"><div class="au-form">${form}</div>${show}<div class="au-lang">한국어 <i>▾</i></div></div>
@@ -363,7 +364,7 @@ function vActivate() {
   const p = plan();
   const nextRoute = !p ? 'pricing' : p.id === 'free' ? 'credits' : isTeam() ? 'team' : 'checkout';
   /* UX-01: 팀은 활성화 안내를 팀 만들기 화면 위쪽에 합쳤다 */
-  if (isTeam() && p) { S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save(); setTimeout(() => go('team')); return ''; }
+  if (isTeam() && p) { S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save(); setTimeout(() => go('checkout')); return ''; }
   /* 개인 유료 플랜도 활성화 화면 없이 바로 결제로 (12/8). 무료 체험·플랜 미선택만 이 화면에 남는다 */
   if (p && p.id !== 'free') { S.active = S.act === 'a' ? true : !!(S.sub && !S.sub.trial); save(); setTimeout(() => { toast('이메일 인증이 끝났어요'); go('checkout'); }); return ''; }
   if (S.act === 'a') {
@@ -382,7 +383,7 @@ function vActivate() {
       <div class="kv"><span>선택한 플랜</span><span>${p ? p.name + (p.seats ? ` · ${p.seats}시트` : '') : '아직 고르지 않음'}</span></div>
       ${p && p.id === 'free' ? `<div class="kv"><span>체험 크레딧</span><span>5,000C · ${ymd(addDays(new Date(), 14))}까지</span></div>` : ''}
       <button class="btn btn-grad btn-block mt24" data-go="${nextRoute}">${!p ? '플랜 고르기' : p.id === 'free' ? '크레딧 확인하기' : '다음'}</button>
-      <div class="mt16">${memo('<b>가입-02 · 미결</b> 지금 코드는 가입 → 이메일 인증 → <b>승인 대기</b> → 운영자 승인이에요. 스스로 결제하려면 승인 대기를 없애야 하고, 그러면 무료 크레딧 악용을 무엇으로 막을지 정해야 해요. 이 화면은 “이메일 인증만으로 바로 사용”을 가정했어요.')}</div>
+      <div class="mt16">${memo('<b>가입-02 · 결정 (12/8)</b> 인증만으로 바로 활성화해요. 지금 코드는 가입 → 이메일 인증 → <b>승인 대기</b> → 운영자 승인이에요. 스스로 결제하려면 승인 대기를 없애야 하고, 그러면 무료 크레딧 악용을 무엇으로 막을지 정해야 해요. 이 화면은 “이메일 인증만으로 바로 사용”을 가정했어요.')}</div>
     </div></div>`;
   }
   S.active = !!(S.sub && !S.sub.trial);
@@ -400,40 +401,16 @@ function vActivate() {
   </div></div>`;
 }
 
-/* ───────── 4. 팀 만들기 ───────── */
-function vTeam() {
-  const p = plan();
-  if (!isTeam()) return `<div class="stage"><div class="paper"><h2>개인 플랜은 팀을 만들지 않아요</h2><p class="sub">개인 워크스페이스가 자동으로 만들어져요.</p><button class="btn btn-grad btn-block" data-go="checkout">결제로 이동</button></div></div>`;
-  if (!p) { setTimeout(() => go('pricing')); return ''; }
-  const e = UI.errs;
-  return `<div class="stage"><div class="paper">${prog('team')}
-    <div class="acct-ok">${S.act === 'a' ? '<span class="badge b-g">이메일 인증 완료</span>' : '<span class="badge b-n">결제 대기</span>'}<span>${esc(S.user?.email || '')} · ${S.act === 'a' ? '계정이 활성화됐어요' : '결제를 마치면 계정이 활성화돼요'}</span></div>
-    <a class="back" href="#/pricing">← 요금제 다시 고르기</a>
-    <h2>팀 만들기</h2>
-    <p class="sub">${p.name} · ${p.seats}시트로 시작해요. 구성원은 결제한 뒤에 초대하고, 시트는 결제 후에도 늘리거나 줄일 수 있어요.</p>
-    <div class="field"><label>팀 이름</label><input class="inp" id="f-team" placeholder="예: 스튜디오 모션랩" value="${esc(S.team?.name || '')}"><div class="err">${e.team || ''}</div></div>
-    <div class="field"><label>어떤 팀인가요?</label>
-      <select class="inp" id="f-kind">
-        <option>회사 · 기관</option><option>프리랜서 · 크리에이터 그룹</option><option>교육기관 · 수업</option><option>기타</option>
-      </select></div>
-    <div class="kv"><span>어드민</span><span>${esc(S.user?.email || '')} (나)</span></div>
-    <div class="kv"><span>시트</span><span>${p.seats}시트 (어드민 포함) · 결제 화면에서 고칠 수 있어요</span></div>
-    <div class="kv"><span>구성원 초대</span><span>결제 후 초대 · 어드민이 가입 신청을 승인 (시트 수까지)</span></div>
-    <div class="note-box mt16">
-      <b>팀을 만든 사람이 어드민이 돼요.</b> 어드민은 구독 결제, 구성원 승인·교체, 시트 변경, 구독 해지와 환불 신청을 맡아요. 어드민은 구성원 전체의 프로젝트와 스토리지, 구성원별 크레딧 사용 내역을 볼 수 있어요.
-    </div>
-    <button class="btn btn-grad btn-block mt24" data-act="team">팀 만들고 계속</button>
-    <button class="pg-demo" data-act="team-demo">예시 팀 이름으로 채우기 (시뮬레이션)</button>
-    <div class="mt16">${memo('<b>UX-01 · 반영 (12/8)</b> “계정이 활성화됐어요” 화면을 없애고 위쪽 한 줄로 합쳤어요. 단계는 계정 · 팀 · 결제 세 개예요. 약관 제5조 ①의 가입 승낙을 알리는 자리는 이 줄이에요.<br><b>가입-02 · 미결</b> 지금 코드는 가입 → 이메일 인증 → <b>승인 대기</b> → 운영자 승인이에요. 이 화면은 “이메일 인증만으로 바로 사용”을 가정했어요.<br><b>코드-개발 필요</b> 지금은 운영자(super_admin)만 팀을 만들 수 있어요. 가입자가 직접 만드는 기능과 <b>시트 수만큼 인원 제한</b>은 새로 개발해야 해요.<br><b>어드민 안내 칸</b>은 약관 제2조(어드민 정의), 제6조 ⑤, 제12조 ①(프로젝트·스토리지 열람, 굵은 글씨 조항)을 팀 개설 시점에 알리는 자리예요. 구성원이 팀에 가입할 때도 같은 내용을 보여 줘야 해요.<br><b>어드민-01 · 미결</b> 복수 어드민 지정은 결제 후 팀 관리 화면에서 다뤄요.')}</div>
-  </div></div>`;
-}
+/* 팀 만들기 화면은 없앴다(12/8). 팀 이름은 결제 화면에서 받는다. 옛 주소로 들어오면 결제 화면으로 보낸다 */
+function vTeam() { setTimeout(() => go(plan() ? 'checkout' : 'pricing')); return ''; }
+const defTeamName = () => `${(S.user?.email || 'my').split('@')[0]}의 팀`;
 
 /* ───────── 5. 요금제 확인과 결제 동의 ───────── */
 function vCheckout() {
   const p = plan();
   if (!p || p.price === 0) { setTimeout(() => go('pricing')); return ''; }
   if (!S.user || !S.verified) { setTimeout(() => go('signup')); return ''; }
-  if (isTeam() && !S.team) { setTimeout(() => go('team')); return ''; }
+  if (isTeam() && !(S.team && S.team.name && S.team.name.trim())) { S.team = { name: defTeamName() }; save(); }
   const now = new Date();
   const day = now.getDate();
   const next = addMonths(now, 1);
@@ -445,10 +422,12 @@ function vCheckout() {
   return `<div class="stage"><div class="paper co">${prog('checkout')}
     <div class="co-grid">
     <div class="co-main">
-      <a class="back" href="#/${team ? 'team' : 'pricing'}">← ${team ? '팀 정보 고치기' : '플랜 다시 고르기'}</a>
+      <div class="acct-ok"><span class="badge b-g">이메일 인증 완료</span><span>${esc(S.user.email)} · 계정이 활성화됐어요</span></div>
+      <a class="back" href="#/pricing">← 요금제 다시 고르기</a>
       <h2>결제 내용을 확인해 주세요</h2>
       <p class="sub">카드를 등록하면 오늘 첫 결제가 되고, 이후 매월 ${day}일에 같은 카드로 자동 결제돼요.</p>
-      <div class="kv"><span>상품</span><span><b>${p.name}</b>${team ? ` · ${esc(S.team.name)}` : ''}</span></div>
+      <div class="kv"><span>상품</span><span><b>${p.name}</b></span></div>
+      ${team ? `<div class="kv co-team"><span>팀 이름</span><span><input class="inp" id="f-team" maxlength="40" value="${esc(S.team.name)}"><span class="small muted">작업공간과 영수증에 표시돼요. 그대로 둬도 되고, 나중에 설정에서 바꿀 수 있어요.</span></span></div>` : ''}
       ${team ? `<div class="kv"><span>시트</span><span class="row" style="gap:12px">${stepper(p.seats, 'seats')}<span class="small">× ${won(seatPay)} (VAT 포함)</span></span></div>
       ${p.seats >= SEAT.max ? `<div class="ent-hint light">31인 이상은 <a href="#/enterprise" data-act="go-ent">엔터프라이즈 문의</a>로 별도 계약을 맺어요.</div>` : ''}
       <div class="kv"><span>결제하는 어드민</span><span>${esc(S.user.email)} · 이 카드가 팀의 결제수단이 돼요</span></div>` : ''}
@@ -459,6 +438,7 @@ function vCheckout() {
       <div class="know mt16">
         <div class="know-t">결제 전에 꼭 확인해 주세요</div>
         <ul>
+          ${team ? '<li><b>결제하는 사람이 팀의 어드민이 돼요.</b> 어드민은 구독 결제, 구성원 초대·승인, 시트 변경, 해지와 환불 신청을 맡고, 구성원 전체의 프로젝트와 스토리지, 구성원별 크레딧 사용 내역을 볼 수 있어요.</li>' : ''}
           <li><b>구독 크레딧은 다음 결제일 전날까지 쓸 수 있고, 남아도 다음 달로 넘어가지 않아요.</b></li>
           <li><b>결제일부터 7일 안에는 청약철회를 신청할 수 있고, 7일이 지나면 구독 요금은 환불되지 않아요.</b> 청약철회를 하면 이미 쓴 크레딧과 지난 일수의 시트 이용료를 빼고 환불하고, 팀 구독은 종료돼요.</li>
           <li><b>시트를 줄이면 다음 결제일부터 적용되고, 이번 달 요금의 차액은 환불되지 않아요.</b></li>
@@ -466,7 +446,10 @@ function vCheckout() {
           <li>해지는 설정 › 결제 관리 › 구독 해지에서 언제든 할 수 있고, 결제한 기간이 끝날 때까지 그대로 이용해요.</li>
         </ul>
       </div>
-      <div class="mt16">${memo(`<b>UX-02 · 반영 (12/8)</b> 왼쪽은 주문 내용과 확인 사항, 오른쪽은 금액·성년 확인·동의·결제 버튼이에요. 오른쪽은 스크롤해도 따라와서 버튼이 항상 보여요. 좁은 화면에서는 한 줄로 쌓여요.<br>
+      <div class="mt16">${memo(`<b>UX-05 · 결정 (12/8)</b> <b>팀 만들기 화면을 없애고 이 화면에 합쳤어요.</b> 팀 이름은 위 입력칸 하나로 받고 기본값(이메일 앞부분 + “의 팀”)을 넣어 둬서 그대로 결제할 수 있어요. “어떤 팀인가요?” 질문은 쓰는 곳이 없어 뺐어요. 어드민 안내(약관 제2조, 제6조 ⑤, 제12조 ①의 굵은 글씨 조항)는 확인 사항 첫 줄로 옮겼어요. 결제 화면 고지로 충분한지는 법무 확인이 필요해요. 구성원이 합류할 때도 같은 내용을 보여 줘야 해요.<br>
+        <b>코드-개발 필요</b> 지금은 운영자(super_admin)만 팀을 만들 수 있어요. 결제와 함께 팀이 만들어지는 기능과 <b>시트 수만큼 인원 제한</b>은 새로 개발해야 해요. 지금 코드는 인증 뒤 승인 대기가 있어 이 단계도 없애야 해요(가입-02 결정).<br>
+        <b>어드민-01 · 미결</b> 복수 어드민 지정은 결제 후 팀 관리 화면에서 다뤄요.<br>
+        <b>UX-02 · 반영 (12/8)</b> 왼쪽은 주문 내용과 확인 사항, 오른쪽은 금액·성년 확인·동의·결제 버튼이에요. 오른쪽은 스크롤해도 따라와서 버튼이 항상 보여요. 좁은 화면에서는 한 줄로 쌓여요.<br>
         <b>결제-01 · 08 · 미결</b> 성년 확인의 기본을 <b>체크 한 줄("만 19세 이상이에요")</b>로 바꿨어요. 휴대폰 본인인증은 조사한 타사 8곳에 없는 단계라 결제 직전 이탈이 가장 클 곳이에요. 약관 제5조 ③은 지금 휴대폰 본인인증을 적고 있어서, 체크로 바꾸려면 조항을 고쳐야 해요(정책·법무). 위 검토 스위치로 두 방식을 비교할 수 있어요.<br>
         <b>결제-11 · 미결</b> 필수 동의를 3개에서 2개로 줄였어요. "자동 결제 동의"와 "매월 자동 갱신"을 한 문장으로 합쳤어요. 토스 이용계약(자동결제 약관 동의)과 전자상거래법상 따로 받아야 하는지 토스·법무 확인이 필요해요.<br>
         <b>확인 사항 5줄은 줄이지 않았어요.</b> 정책 제2조 ④가 금액 산정 기준, 시트 변경 과금 방식, 자동결제, 크레딧 유효기간, 청약철회·환불 규정을 결제 화면에서 확인할 수 있게 하라고 정해서예요. 굵은 3줄은 약관의 중요 조항이에요 (정책 제7조 ①, 제10조 ①, 제5조 ②).<br>
@@ -1457,7 +1440,7 @@ function vLegalChecks() { return vLegal('checks'); }
 
 /* ───────── 라우팅 · 공통 렌더 ───────── */
 const ROUTES = {
-  home: [vHome, 0], pricing: [vPricing, 1], signup: [vSignup, 2], activate: [vActivate, 3], team: [vTeam, 4], checkout: [vCheckout, 5],
+  home: [vHome, 0], pricing: [vPricing, 2], signup: [vSignup, 1], activate: [vActivate, 3], team: [vTeam, 4], checkout: [vCheckout, 5],
   subscribed: [vSubscribed, 6], charge: [vCharge, 7], paid: [vPaid, 7], credits: [vCredits, 8], seats: [vSeats, 9], workspace: [vWorkspace, 0], join: [vJoin, 0], login: [vLogin, 0], terms: [vTerms, 0], refund: [vRefund, 0], privacy: [vPrivacy, 0], providers: [vProviders, 0], 'legal-checks': [vLegalChecks, 0],
   enterprise: [vEnterprise, 2], 'ent-quote': [vEntQuote, 3], 'ent-invoice': [vEntInvoice, 4],
 };
@@ -1480,17 +1463,16 @@ function render() {
 function renderHeader() {
   $('#hdr-r').innerHTML = S.user && S.verified
     ? `<a class="tt-link" href="#/workspace">작업공간</a><span class="muted small" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.user.email)}</span><button class="btn btn-w btn-sm" data-go="credits">${fmt(balance())}C</button>`
-    : `<a class="tt-link" href="#/login">로그인</a><button class="tt-cta" data-go="pricing">워크스페이스 시작</button>`;
+    : `<a class="tt-link" href="#/login">로그인</a><button class="tt-cta" data-go="signup">워크스페이스 시작</button>`;
 }
 function renderSim() {
-  const names = isEnt() ? ['상품', '도입 문의', '견적 확인', '청구·입금', '크레딧'] : ['상품', '가입', '활성화', '팀', '결제 동의', '카드 등록', '충전', '크레딧', ...(isTeam() ? ['시트'] : [])];
+  const names = isEnt() ? ['상품', '도입 문의', '견적 확인', '청구·입금', '크레딧'] : ['가입', '요금제', '활성화', '팀', '결제 동의', '카드 등록', '충전', '크레딧', ...(isTeam() ? ['시트'] : [])];
   $('#sim').innerHTML = `<span class="tag">프로토타입 · 실제 결제 없음</span>
     <span class="lab">구매자</span><span class="sg"><button class="${S.persona === 't' ? 'on' : ''}" data-act="sim-persona" data-v="t">팀</button><button class="${S.persona === 'e' ? 'on' : ''}" data-act="sim-persona" data-v="e">엔터프라이즈</button></span>
-    ${isEnt() ? '' : `<span class="lab">가입 후</span><span class="sg"><button class="${S.act === 'a' ? 'on' : ''}" data-act="sim-act" data-v="a">바로 활성화</button><button class="${S.act === 'b' ? 'on' : ''}" data-act="sim-act" data-v="b">결제 후 활성화</button></span>`}
     ${isEnt()
     ? `<span class="steps">${names.map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span>`
     /* 구매(1~6)와 구독 뒤 관리 화면을 나눠 보여 준다. 충전은 구매 순서가 아니라 필요할 때만 가는 화면이다 */
-    : `<span class="sim-grp"><span class="lab">구매</span><span class="steps">${names.slice(0, 6).map((n, i) => `<button class="${UI.step === i + 1 ? 'on' : ''} ${(i === 3 && S.persona === 'p') || i === 2 ? 'na' : ''}" data-act="jump" data-n="${i + 1}" title="${i + 1}. ${n}">${i + 1}</button>`).join('')}</span></span>
+    : `<span class="sim-grp"><span class="lab">구매</span><span class="steps">${[[1, '가입'], [2, '요금제'], [5, '결제 확인'], [6, '카드 등록']].map(([k, n], i) => `<button class="${UI.step === k ? 'on' : ''}" data-act="jump" data-n="${k}" title="${n}">${i + 1}</button>`).join('')}</span></span>
     <span class="sim-grp"><span class="lab">구독 후</span><span class="steps">${[...(isTeam() ? [[9, '구성원·시트']] : []), [8, '결제 관리'], [7, '충전']].map(([k, n]) => `<button class="txt ${UI.step === k ? 'on' : ''}" data-act="jump" data-n="${k}" title="필요할 때 들어가는 화면">${n}</button>`).join('')}</span></span>`}
     <button class="reset" data-act="reset">처음부터</button>`;
 }
@@ -1508,17 +1490,15 @@ function jump(n) {
     return;
   }
   const defPlan = isTeam() ? 'team' : 'basic';
-  if (n >= 2 && (!plan() || PLANS[S.plan].who !== S.persona || (n >= 4 && S.plan === 'free'))) S.plan = defPlan;
-  if (n >= 3 && !S.user) { S.user = { email: isTeam() ? 'lead@studio.kr' : 'creator@example.com', name: '홍길동' }; }
-  if (n >= 3) S.verified = true;
-  if (n >= 5 && isTeam() && !S.team) S.team = { name: '스튜디오 모션랩', kind: '회사 · 기관' };
+  if (n >= 3 && (!plan() || PLANS[S.plan].who !== S.persona || (n >= 4 && S.plan === 'free'))) S.plan = defPlan;
+  if (n >= 2 && !S.user) { S.user = { email: isTeam() ? 'lead@studio.kr' : 'creator@example.com', name: '홍길동' }; }
+  if (n >= 2) S.verified = true;
+  if (n >= 7 && isTeam() && !S.team) S.team = { name: '스튜디오 모션랩' };
   if (n >= 7 && (!S.sub || S.sub.trial)) { UI.last4 = '4321'; completeSub(); }
   save();
-  if (n === 1) go('pricing');
-  else if (n === 2) { UI.signupPhase = 'form'; go('signup'); }
-  else if (n === 3) { if (isTeam()) { toast('팀 흐름에서는 활성화 화면을 팀 만들기에 합쳤어요'); go('team'); } else { toast('활성화 화면을 없애고 바로 결제로 보내요'); go('checkout'); } }
-  else if (n === 4) { if (!isTeam()) toast('개인 플랜에는 팀 만들기 단계가 없어요'); else go('team'); }
-  else if (n === 5) go('checkout');
+  if (n === 1) { UI.signupPhase = 'form'; go('signup'); }
+  else if (n === 2) go('pricing');
+  else if (n >= 3 && n <= 5) go('checkout');
   else if (n === 6) { if (S.sub && !S.sub.trial) { S.sub = null; S.grants = S.grants.filter((g) => g.src !== 'sub'); save(); } UI.modal = { type: 'billing', step: 1 }; go('checkout'); }
   else if (n === 7) go('charge');
   else if (n === 9) go('seats');
@@ -1571,7 +1551,7 @@ const ACT = {
     UI.signupPhase = 'verify'; render();
   },
   resend() { toast('인증 메일을 다시 보냈어요'); },
-  verify() { S.verified = true; save(); UI.signupPhase = 'form'; go(afterVerify()); },
+  verify() { S.verified = true; save(); UI.signupPhase = 'form'; const to = afterVerify(); if (to === 'pricing') toast('가입이 끝났어요. 요금제를 골라 주세요'); go(to); },
   'team-demo'() { const i = $('#f-team'); if (i && !i.value.trim()) i.value = '스튜디오 모션랩'; },
   team() {
     const name = $('#f-team').value.trim();
@@ -1762,3 +1742,6 @@ document.addEventListener('input', (e) => {
 });
 window.addEventListener('hashchange', () => { UI.errs = {}; if (route() !== 'checkout') UI.modal = null; render(); });
 render();
+
+/* 결제 화면의 팀 이름: 다시 그려도 지워지지 않게 적는 대로 저장한다 */
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'f-team' && isTeam()) { S.team = { ...(S.team || {}), name: e.target.value }; save(); } });
